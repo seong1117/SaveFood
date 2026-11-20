@@ -79,6 +79,11 @@ public class FoodItem {
         return remainPercent < 100 ? "잔여 " + remainPercent + "%" : "";
     }
 
+    /** 특정 시각 기준 D-Day (예약 알림용) */
+    public long getDDayAt(LocalDateTime time) {
+        return Math.floorDiv(Duration.between(time, getExpiryDateTime()).toMinutes(), 24L * 60);
+    }
+
     public boolean isUrgent() {
         return getDDay() <= 1;
     }
