@@ -48,6 +48,16 @@
             android:textSize="14sp" />
     </LinearLayout>
 
+    <!-- 추정 기한. 누르면 날짜를 고른다. 포장 품목·모르는 품목은 포장지 기한 확인 요청 -->
+    <TextView
+        android:id="@+id/tv_expiry"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="48dp"
+        android:background="?attr/selectableItemBackground"
+        android:paddingVertical="4dp"
+        android:textSize="12sp" />
+
     <TextView
         android:id="@+id/tv_fix"
         android:layout_width="wrap_content"

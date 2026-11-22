@@ -25,6 +25,32 @@ public class FoodCatalogTest {
     }
 
     @Test
+    public void unlabeledFreshFoodUsesRecommendedDays() {
+        // 포장 안 된 농·수산물은 포장지 기한이 없어서 권장 일수를 그대로 쓴다
+        for (String n : new String[] { "당근", "흙당근 1kg", "양파", "감자", "깻잎", "한돈 목살", "고등어" }) {
+            assertTrue(n, FoodCatalog.hasTrustedDays(n));
+        }
+        // 포장 가공식품·모르는 품목은 포장지 기한 확인이 필요하다
+        for (String n : new String[] { "서울우유 1L", "순두부", "스팸", "진라면", "배추김치", "알수없는상품" }) {
+            assertFalse(n, FoodCatalog.hasTrustedDays(n));
+        }
+        assertEquals(FoodCatalog.DEFAULT_DAYS, FoodCatalog.daysFor("알수없는상품"));
+    }
+
+    @Test
+    public void freshDaysComeFromUsdaFoodKeeper() {
+        // USDA FoodKeeper 범위 중 짧은 쪽: 당근 2-3주, 양파 실온 1개월, 닭 1-2일
+        assertEquals(14, FoodCatalog.daysFor("흙당근"));
+        assertEquals(279, FoodCatalog.find("당근").usdaId);
+        assertEquals(30, FoodCatalog.daysFor("양파"));
+        assertEquals(1, FoodCatalog.daysFor("닭다리"));
+        assertEquals("미국 농무부 기준", FoodCatalog.daysSource("당근"));
+        // 맞는 USDA 품목이 없으면 참고값, 포장 품목은 출처 없음
+        assertEquals("참고값", FoodCatalog.daysSource("바나나"));
+        assertNull(FoodCatalog.daysSource("서울우유"));
+    }
+
+    @Test
     public void tofuKindsShareTofuIcon() {
         for (String n : new String[] { "순두부", "부침두부", "찌개용두부", "국산콩 두부 300g", "연두부" }) {
             assertEquals(n, "두부", kind(n));

@@ -43,6 +43,7 @@ import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.text.Text;
 import com.google.mlkit.vision.text.TextRecognition;
@@ -101,6 +102,7 @@ public class ScanFragment extends Fragment {
     private TextView tvExpiryStep;
     private Button btnExpirySkip;
     private TextInputEditText etName, etExpiry, etQuantity;
+    private TextInputLayout tilExpiry;
     private ChipGroup chipsStatus;
     private MaterialButtonToggleGroup toggleLocation;
 
@@ -144,6 +146,7 @@ public class ScanFragment extends Fragment {
         btnExpirySkip = view.findViewById(R.id.btn_expiry_skip);
         etName = view.findViewById(R.id.et_name);
         etExpiry = view.findViewById(R.id.et_expiry);
+        tilExpiry = view.findViewById(R.id.til_expiry);
         etQuantity = view.findViewById(R.id.et_quantity);
         chipsStatus = view.findViewById(R.id.chips_status);
         toggleLocation = view.findViewById(R.id.toggle_location);
@@ -535,22 +538,22 @@ public class ScanFragment extends Fragment {
      * 영수증 품목 확인 창. 품목마다 체크·이름(고칠 수 있음)·수량을 보여 준다.
      * 영수증은 긴 품명을 칸 길이에서 잘라 인쇄하므로("갓잡은싱싱한고등어" → "갓잡은싱싱한고"),
      * 끝이 잘린 이름은 사전 낱말로 채우거나(확실할 때) 채울 낱말을 칩으로 고르게 한다.
+     * 품목마다 추정 기한을 보여 주고 눌러서 고치게 한다. 영수증에는 기한이 없으므로
+     * 기한 표시 없는 농·수산물만 권장 일수를 그대로 쓰고, 포장 품목·모르는 품목은 포장지 기한 확인을 요청한다.
      */
     private void showReceiptDialog(ReceiptParser.Result result) {
         List<ReceiptParser.Item> items = result.items;
+        LocalDate bought = result.date != null ? result.date : LocalDate.now();
         Context ctx = requireContext();
         LinearLayout list = new LinearLayout(ctx);
         list.setOrientation(LinearLayout.VERTICAL);
         int pad = UiUtils.dp(ctx, 16);
         list.setPadding(pad, UiUtils.dp(ctx, 8), pad, 0);
-        List<CheckBox> checks = new ArrayList<>();
-        List<EditText> names = new ArrayList<>();
+        List<ReceiptRow> rows = new ArrayList<>();
         LayoutInflater inflater = LayoutInflater.from(ctx);
         for (ReceiptParser.Item item : items) {
             View row = inflater.inflate(R.layout.item_receipt_row, list, false);
-            bindReceiptRow(row, item);
-            checks.add(row.findViewById(R.id.cb_use));
-            names.add(row.findViewById(R.id.et_name));
+            rows.add(bindReceiptRow(row, item, bought));
             list.addView(row);
         }
         ScrollView scroll = new ScrollView(ctx);
@@ -561,36 +564,101 @@ public class ScanFragment extends Fragment {
                 .setView(scroll)
                 .setNegativeButton("취소", null)
                 .setPositiveButton("등록", (d, w) -> {
-                    LocalDate bought = result.date != null ? result.date : LocalDate.now();
-                    int count = 0;
-                    for (int i = 0; i < items.size(); i++) {
-                        String name = String.valueOf(names.get(i).getText()).trim();
-                        if (!checks.get(i).isChecked() || name.isEmpty()) continue;
-                        addFood(name, items.get(i).quantity, bought, null, null);
+                    int count = 0, unchecked = 0;
+                    for (int i = 0; i < rows.size(); i++) {
+                        ReceiptRow r = rows.get(i);
+                        String name = r.name();
+                        if (!r.check.isChecked() || name.isEmpty()) continue;
+                        addFood(name, items.get(i).quantity, bought, r.expiry, null);
                         count++;
+                        if (r.needsCheck()) unchecked++;
                     }
-                    toast(count + "개 품목을 냉장고에 등록했어요");
+                    toast(unchecked > 0
+                            ? count + "개 등록했어요. 포장 품목 " + unchecked + "개는 포장지 기한을 확인해 주세요"
+                            : count + "개 품목을 냉장고에 등록했어요");
                     if (count > 0) ((MainActivity) requireActivity()).switchTab(R.id.nav_home);
                 })
                 .show();
     }
 
-    /** 영수증 한 줄. 이름을 고치면 아이콘도 바로 바뀐다. */
-    private void bindReceiptRow(View row, ReceiptParser.Item item) {
+    /** 영수증 확인 창 한 줄의 상태: 이름, 추정 기한, 사용자가 기한을 직접 골랐는지. */
+    private final class ReceiptRow {
+        final CheckBox check;
+        final EditText etName;
+        final TextView tvExpiry;
+        final LocalDate bought;
+        LocalDate expiry;
+        boolean userPicked;
+
+        ReceiptRow(View row, LocalDate bought) {
+            check = row.findViewById(R.id.cb_use);
+            etName = row.findViewById(R.id.et_name);
+            tvExpiry = row.findViewById(R.id.tv_expiry);
+            this.bought = bought;
+            tvExpiry.setOnClickListener(v -> pickDate());
+        }
+
+        String name() {
+            return String.valueOf(etName.getText()).trim();
+        }
+
+        /** 포장지 기한을 아직 확인하지 않은 포장·모르는 품목인가 */
+        boolean needsCheck() {
+            return !userPicked && !FoodCatalog.hasTrustedDays(name());
+        }
+
+        /** 이름이 바뀌면 기한을 다시 추정한다(직접 고른 기한은 유지). */
+        void refresh() {
+            String name = name();
+            if (!userPicked) expiry = bought.plusDays(FoodCatalog.daysFor(name));
+            String date = UiUtils.formatDate(expiry);
+            int color;
+            String text;
+            if (userPicked) {
+                text = "기한 " + date + " · 직접 입력";
+                color = R.color.text_secondary;
+            } else if (FoodCatalog.hasTrustedDays(name)) {
+                text = "기한 " + date + " · 권장 보관 " + FoodCatalog.daysFor(name) + "일 ("
+                        + FoodCatalog.daysSource(name) + ")";
+                color = R.color.green_dark;
+            } else {
+                text = "기한 " + date + " (임시) · 눌러서 포장지 기한 입력";
+                color = R.color.amber;
+            }
+            tvExpiry.setText(text);
+            tvExpiry.setTextColor(ContextCompat.getColor(requireContext(), color));
+        }
+
+        private void pickDate() {
+            new DatePickerDialog(requireContext(), (picker, y, m, d) -> {
+                expiry = LocalDate.of(y, m + 1, d);
+                userPicked = true;
+                refresh();
+            }, expiry.getYear(), expiry.getMonthValue() - 1, expiry.getDayOfMonth()).show();
+        }
+    }
+
+    /** 영수증 한 줄. 이름을 고치면 아이콘과 추정 기한도 바로 바뀐다. */
+    private ReceiptRow bindReceiptRow(View row, ReceiptParser.Item item, LocalDate bought) {
         TextView icon = row.findViewById(R.id.tv_emoji);
         EditText et = row.findViewById(R.id.et_name);
         TextView fixHint = row.findViewById(R.id.tv_fix);
         ChipGroup fixChips = row.findViewById(R.id.chips_fix);
         ((TextView) row.findViewById(R.id.tv_qty)).setText("× " + item.quantity);
+        ReceiptRow r = new ReceiptRow(row, bought);
 
         List<FoodCatalog.Completion> fixes = FoodCatalog.completions(item.name);
         boolean sure = fixes.size() == 1 && fixes.get(0).sure;
         et.setText(sure ? fixes.get(0).name : item.name);
         FoodIcons.show(icon, String.valueOf(et.getText()), null);
+        r.refresh();
         et.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
-            @Override public void afterTextChanged(Editable s) { FoodIcons.show(icon, s.toString(), null); }
+            @Override public void afterTextChanged(Editable s) {
+                FoodIcons.show(icon, s.toString(), null);
+                r.refresh();
+            }
         });
 
         if (sure) {
@@ -610,6 +678,7 @@ public class ScanFragment extends Fragment {
             }
             fixChips.setVisibility(View.VISIBLE);
         }
+        return r;
     }
 
     private void showResult(String text) {
@@ -629,6 +698,19 @@ public class ScanFragment extends Fragment {
 
     private void updateExpiryText() {
         etExpiry.setText(UiUtils.formatDate(expiry));
+        tilExpiry.setHelperText(expiryHint());
+    }
+
+    /** 기한 칸 아래 안내: 품목표 일수로 정한 기한이면 근거를 보여 준다. 읽었거나 직접 고른 기한이면 없음. */
+    @Nullable
+    private String expiryHint() {
+        if (expiryFixed) return null;
+        String name = etName.getText() == null ? "" : etName.getText().toString().trim();
+        if (name.isEmpty()) return null;
+        if (FoodCatalog.hasTrustedDays(name)) {
+            return "권장 보관 " + FoodCatalog.daysFor(name) + "일 (" + FoodCatalog.daysSource(name) + ")";
+        }
+        return "포장지 소비기한을 확인해 주세요 (임시 " + FoodCatalog.daysFor(name) + "일)";
     }
 
     private void register() {
