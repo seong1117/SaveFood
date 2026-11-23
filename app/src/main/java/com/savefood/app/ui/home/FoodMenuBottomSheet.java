@@ -59,7 +59,7 @@ public class FoodMenuBottomSheet extends BottomSheetDialogFragment {
 
         ((TextView) v.findViewById(R.id.tv_emoji)).setText(food.emoji);
         ((TextView) v.findViewById(R.id.tv_name)).setText(food.name);
-        ((TextView) v.findViewById(R.id.tv_location)).setText(food.location);
+        ((TextView) v.findViewById(R.id.tv_location)).setText(UiUtils.withRemain(food.location, food));
         TextView badge = v.findViewById(R.id.tv_badge);
         badge.setText(food.getRemainText());
         UiUtils.styleBadge(badge, food.getDDay());
