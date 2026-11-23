@@ -17,7 +17,7 @@ public class FoodItem {
     public String status;     // 양호 / 주의 / 상함
     public int quantity;
     /** 남은 양(%). 처음 등록한 양 기준으로 100 = 그대로, 0 = 다 사용(삭제). 홈 메뉴에서 0/25/50/75/100 중 선택 */
-    public int remainPercent = 100;
+    public int remainPercent = 100;   // 잔여량(%) — 조리에 일부만 쓰면 줄어듦
     public LocalDate registeredDate;
     public LocalDate expiryDate;
 
@@ -67,6 +67,16 @@ public class FoodItem {
             return (minutes / 60) + "시간 " + (minutes % 60) + "분 남음";
         }
         return getDDay() + "일 남음";
+    }
+
+    /** 보유량 중 usedPercent 만큼 쓴 뒤 남는 잔여량(%) */
+    public int remainAfterUse(int usedPercent) {
+        return Math.round(remainPercent * (100 - usedPercent) / 100f);
+    }
+
+    /** 일부만 남았을 때 표시 문구, 가득이면 빈 문자열 */
+    public String getRemainPercentText() {
+        return remainPercent < 100 ? "잔여 " + remainPercent + "%" : "";
     }
 
     public boolean isUrgent() {

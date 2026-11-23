@@ -35,7 +35,7 @@ import java.util.UUID;
 
 /**
  * 조리 완료 흐름 (2단계, 마지막에 한 번 더 확인).
- *  1) 사용한 재료 확인: 보유 재료만 차감(수량 수정 가능), 부족한 재료는 차감 없음
+ *  1) 사용한 재료 확인: 보유 재료만 차감(사용량 0/25/50/75/100% 선택), 부족한 재료는 차감 없음
  *  2) 남은 음식 보관 등록: 남은 양 · 보관 장소 · 권장 소비 기한(1/3/5일, 기본 3일) · 알림
  * "완료"를 누를 때만 실제로 저장한다.
  */
@@ -44,13 +44,19 @@ public class CookDoneActivity extends AppCompatActivity {
     public static final String EXTRA_RECIPE_ID = "recipe_id";
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy.MM.dd");
 
+    /** 사용량 선택지 (보유량 기준 %) */
+    private static final int[] PERCENTS = {0, 25, 50, 75, 100};
+
     /** 차감할 보유 식품 한 줄 */
     private static class UsedRow {
         FoodItem food;
-        int before;           // 조리 전 수량
-        int after;            // 조리 후 남은 수량 (0 이면 삭제)
+        int before;           // 조리 전 잔여량(%)
+        int usedPercent;      // 이번에 쓴 양(보유량 기준 %)
         final List<String> notes = new ArrayList<>();
-        TextView tvQty, tvChange;
+        final List<TextView> percentButtons = new ArrayList<>();
+        TextView tvChange;
+
+        int after() { return food.remainAfterUse(usedPercent); }   // 조리 후 잔여량 (0 이면 삭제)
     }
 
     private FoodRepository repo;
@@ -160,8 +166,8 @@ public class CookDoneActivity extends AppCompatActivity {
         if (row == null) {
             row = new UsedRow();
             row.food = food;
-            row.before = Math.max(0, food.quantity);
-            row.after = Math.max(0, row.before - 1);   // 기본: 1개 사용
+            row.before = food.remainPercent;
+            row.usedPercent = 100;   // 기본: 전부 사용
             usedRows.put(food.id, row);
         }
         row.notes.add(note);
@@ -172,29 +178,44 @@ public class CookDoneActivity extends AppCompatActivity {
         ((TextView) v.findViewById(R.id.tv_emoji)).setText(row.food.emoji == null ? "🍽️" : row.food.emoji);
         ((TextView) v.findViewById(R.id.tv_name)).setText(row.food.name);
         ((TextView) v.findViewById(R.id.tv_note)).setText(String.join("\n", row.notes));
-        row.tvQty = v.findViewById(R.id.tv_qty);
         row.tvChange = v.findViewById(R.id.tv_change);
-        v.findViewById(R.id.btn_minus).setOnClickListener(x -> {
-            if (row.after > 0) { row.after--; updateRow(row); }
-        });
-        v.findViewById(R.id.btn_plus).setOnClickListener(x -> {
-            if (row.after < row.before) { row.after++; updateRow(row); }
-        });
+
+        // 0 / 25 / 50 / 75 / 100 버튼
+        LinearLayout layoutPercent = v.findViewById(R.id.layout_percent);
+        for (int p : PERCENTS) {
+            TextView btn = new TextView(this);
+            btn.setText(String.valueOf(p));
+            btn.setTextSize(12);
+            btn.setGravity(android.view.Gravity.CENTER);
+            btn.setBackgroundResource(R.drawable.bg_percent);
+            btn.setTextColor(getColorStateList(R.color.text_percent));
+            btn.setContentDescription(p + "% 사용");
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(UiUtils.dp(this, 36), UiUtils.dp(this, 32));
+            if (p != 0) lp.setMarginStart(UiUtils.dp(this, 4));
+            btn.setLayoutParams(lp);
+            btn.setOnClickListener(x -> { row.usedPercent = p; updateRow(row); });
+            row.percentButtons.add(btn);
+            layoutPercent.addView(btn);
+        }
         updateRow(row);
         return v;
     }
 
     private void updateRow(UsedRow row) {
-        row.tvQty.setText(String.valueOf(row.after));
+        for (int i = 0; i < PERCENTS.length; i++) {
+            row.percentButtons.get(i).setSelected(PERCENTS[i] == row.usedPercent);
+        }
+        int after = row.after();
         row.tvChange.setText(changeText(row));
-        int color = row.after == 0 ? R.color.red : row.after == row.before ? R.color.text_secondary : R.color.green_dark;
+        int color = after == 0 ? R.color.red : after == row.before ? R.color.text_secondary : R.color.green_dark;
         row.tvChange.setTextColor(getColor(color));
     }
 
     private static String changeText(UsedRow row) {
-        if (row.after == row.before) return "보유 " + row.before + "개 · 그대로";
-        if (row.after == 0) return "보유 " + row.before + "개 → 다 사용 (냉장고에서 삭제)";
-        return "보유 " + row.before + "개 → " + row.after + "개 남음";
+        int after = row.after();
+        if (after == row.before) return "잔여 " + row.before + "% · 그대로";
+        if (after == 0) return "잔여 " + row.before + "% → 다 사용 (냉장고에서 삭제)";
+        return "잔여 " + row.before + "% → " + after + "% 남음";
     }
 
     // ---------- 2단계: 남은 음식 ----------
@@ -233,10 +254,12 @@ public class CookDoneActivity extends AppCompatActivity {
         StringBuilder sb = new StringBuilder("재료 차감\n");
         boolean anyChange = false;
         for (UsedRow row : usedRows.values()) {
-            if (row.after == row.before) continue;
+            int after = row.after();
+            if (after == row.before) continue;
             anyChange = true;
-            sb.append("  • ").append(row.food.name).append("  ").append(row.before).append(" → ").append(row.after)
-                    .append(row.after == 0 ? " (삭제)" : "").append('\n');
+            sb.append("  • ").append(row.food.name).append("  ").append(row.usedPercent).append("% 사용 · 잔여 ")
+                    .append(row.before).append("% → ").append(after).append('%')
+                    .append(after == 0 ? " (삭제)" : "").append('\n');
         }
         if (!anyChange) sb.append("  • 차감 없음\n");
         if (!missingLines.isEmpty()) {
@@ -271,7 +294,7 @@ public class CookDoneActivity extends AppCompatActivity {
     private void complete(boolean withLeftover) {
         Map<String, Integer> changes = new HashMap<>();
         for (UsedRow row : usedRows.values()) {
-            if (row.after != row.before) changes.put(row.food.id, row.after);
+            if (row.after() != row.before) changes.put(row.food.id, row.after());
         }
 
         Leftover leftover = null;

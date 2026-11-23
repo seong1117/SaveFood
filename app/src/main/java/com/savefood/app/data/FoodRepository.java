@@ -47,6 +47,7 @@ public class FoodRepository {
     private static final String F_LOCATION = "location";
     private static final String F_QUANTITY = "quantity";
     private static final String F_STATUS = "status";
+    private static final String F_REMAIN = "remainPercent";
     private static final String F_REGISTERED = "registeredDate";
     private static final String F_EXPIRY = "expiryDate";
     private static final String F_UPDATED_AT = "updatedAt";
@@ -212,7 +213,8 @@ public class FoodRepository {
         String status = d.getString(F_STATUS);
         if (status != null) f.status = status; // 없으면 생성자 기본값 "양호"
 
-        Long remain = d.getLong(F_REMAIN_PERCENT);   // 예전 문서에는 없음 → 기본값 100 유지
+        Long remain = d.getLong(F_REMAIN_PERCENT);
+        if (remain == null) remain = d.getLong(F_REMAIN);
         if (remain != null) f.remainPercent = Math.max(0, Math.min(100, remain.intValue()));
         return f;
     }
@@ -336,20 +338,20 @@ public class FoodRepository {
 
     // ---------- 조리 완료 ----------
     /**
-     * 조리 완료 처리: 사용한 재료 수량 반영(0 이하면 삭제) → 남은 음식 등록.
+     * 조리 완료 처리: 사용한 재료 잔여량(%) 반영(0 이하면 삭제) → 남은 음식 등록.
      * 부족한 재료는 화면에서 차감 목록에 넣지 않으므로 여기서는 보유 식품만 다룸.
      *
-     * @param newQuantities 식품 id → 조리 후 수량 (바뀐 것만)
+     * @param newRemainPercents 식품 id → 조리 후 잔여량 % (바뀐 것만)
      * @param leftover      남은 음식 (없으면 null)
      */
-    public void completeCooking(String recipeId, Map<String, Integer> newQuantities, Leftover leftover) {
-        for (Map.Entry<String, Integer> e : newQuantities.entrySet()) {
+    public void completeCooking(String recipeId, Map<String, Integer> newRemainPercents, Leftover leftover) {
+        for (Map.Entry<String, Integer> e : newRemainPercents.entrySet()) {
             FoodItem food = getFood(e.getKey());
             if (food == null) continue;
             if (e.getValue() <= 0) {
                 removeFood(food.id);
             } else {
-                food.quantity = e.getValue();
+                food.remainPercent = e.getValue();
                 updateFood(food);
             }
         }
