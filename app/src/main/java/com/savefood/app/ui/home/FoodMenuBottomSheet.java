@@ -64,7 +64,7 @@ public class FoodMenuBottomSheet extends BottomSheetDialogFragment {
 
         ((TextView) v.findViewById(R.id.tv_emoji)).setText(food.emoji);
         ((TextView) v.findViewById(R.id.tv_name)).setText(food.name);
-        ((TextView) v.findViewById(R.id.tv_location)).setText(food.location);
+        ((TextView) v.findViewById(R.id.tv_location)).setText(UiUtils.withRemain(food.location, food));
         TextView badge = v.findViewById(R.id.tv_badge);
         badge.setText(food.getRemainText());
         UiUtils.styleBadge(badge, food.getDDay());
@@ -72,11 +72,6 @@ public class FoodMenuBottomSheet extends BottomSheetDialogFragment {
         // 보관 기한 추적
         TextView tvExpiry = v.findViewById(R.id.tv_expiry);
         if (food.isExpired()) {
-            // 기한 지남 → 언제 만료됐는지 표시
-            tvExpiry.setText("⛔ " + food.getExpiredAtText() + "에 만료됐어요 (" + food.getExpiredAgoText() + ")");
-        } else {
-            tvExpiry.setText("⏰ 소비기한 " + UiUtils.formatDate(food.expiryDate));
-        }if (food.isExpired()) {
             // 기한 지남 → 언제 만료됐는지 표시
             tvExpiry.setText("⛔ " + food.getExpiredAtText() + "에 만료됐어요 (" + food.getExpiredAgoText() + ")");
         } else {

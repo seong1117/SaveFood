@@ -45,7 +45,7 @@ public class FoodAdapter extends RecyclerView.Adapter<FoodAdapter.VH> {
         FoodItem item = items.get(position);
         h.emoji.setText(item.emoji);
         h.name.setText(item.name);
-        h.location.setText(item.location);
+        h.location.setText(UiUtils.withRemain(item.location, item));
         h.badge.setText(item.getDDayLabel());
         UiUtils.styleBadge(h.badge, item.getDDay());
         h.itemView.setOnClickListener(v -> listener.onClick(item));
