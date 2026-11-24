@@ -30,18 +30,14 @@ import java.util.UUID;
 
 /**
  * 데이터 저장소.
- *  - 식품(foods): Firestore users/{uid}/foods 와 실시간 동기화
- *  - 남은 요리 / 레시피: 아직 더미 데이터 (담당 팀원이 Firestore 로 교체 예정)
- *
- * 화면은 기존과 똑같이 getFoods() 등을 호출하면 됩니다.
- * 단, Firestore 데이터는 비동기로 도착하므로 화면에서
- * addOnChangeListener() 로 변경 알림을 받아 목록을 다시 그려야 합니다.
+ *  - 식품(foods) 및 남은 요리(leftovers): Firestore users/{uid}/foods, users/{uid}/leftovers 와 실시간 동기화
+ *  - 레시피: 아직 더미 데이터
  */
 public class FoodRepository {
 
     private static final String TAG = "FoodRepository";
 
-    // Firestore 필드명 (팀 Firestore 모델링과 맞출 것)
+    // Firestore 필드명 (FoodItem)
     private static final String F_NAME = "name";
     private static final String F_EMOJI = "emoji";
     private static final String F_LOCATION = "location";
@@ -51,7 +47,17 @@ public class FoodRepository {
     private static final String F_REGISTERED = "registeredDate";
     private static final String F_EXPIRY = "expiryDate";
     private static final String F_UPDATED_AT = "updatedAt";
-    private static final String F_REMAIN_PERCENT = "remainPercent";   // 없으면 100
+    private static final String F_REMAIN_PERCENT = "remainPercent";
+
+    // Firestore 필드명 (Leftover)
+    private static final String F_L_NAME = "name";
+    private static final String F_L_EMOJI = "emoji";
+    private static final String F_L_SERVINGS = "servings";
+    private static final String F_L_COOKED = "cookedDate";
+    private static final String F_L_SAFE_UNTIL = "safeUntil";
+    private static final String F_L_LOCATION = "location";
+    private static final String F_L_ALARM = "alarmOn";
+    private static final String F_L_REMAIN = "remainPercent";
 
     private static FoodRepository instance;
 
@@ -64,26 +70,28 @@ public class FoodRepository {
     private final List<Leftover> leftovers = new ArrayList<>();
     private final List<Recipe> recipes = new ArrayList<>();
     private final RecipeAiClient recipeAi = new RecipeAiClient();
-    // 레시피별 부족 재료 해결 방법 (AI 추정, 조리 완료하면 지움)
     private final Map<String, List<Substitution>> substitutions = new HashMap<>();
 
     private final FirebaseFirestore db = FirebaseFirestore.getInstance();
     private ListenerRegistration foodsReg;
+    private ListenerRegistration leftoversReg;
     private String currentUid;
     private final List<Runnable> changeListeners = new ArrayList<>();
 
     private FoodRepository() {
         seed();
-        // 로그인하면 동기화 시작, 로그아웃하면 중지 (등록 즉시 현재 상태로 한 번 호출됨)
         FirebaseAuth.getInstance().addAuthStateListener(auth -> {
             FirebaseUser user = auth.getCurrentUser();
-            if (user != null) startFoodsSync(user.getUid());
-            else stopFoodsSync();
+            if (user != null) {
+                startFoodsSync(user.getUid());
+                startLeftoversSync(user.getUid());
+            } else {
+                stopFoodsSync();
+                stopLeftoversSync();
+            }
         });
     }
 
-    // ---------- 변경 알림 ----------
-    /** 식품 목록이 바뀌면 호출됨 (메인 스레드). 화면 onStart 에서 등록, onStop 에서 해제 */
     public void addOnChangeListener(Runnable listener) {
         if (!changeListeners.contains(listener)) changeListeners.add(listener);
     }
@@ -96,15 +104,16 @@ public class FoodRepository {
         for (Runnable r : new ArrayList<>(changeListeners)) r.run();
     }
 
-    // ---------- Firestore 동기화 ----------
+    // ---------- Firestore 동기화 (Foods) ----------
     private CollectionReference foodsRef() {
         return db.collection("users").document(currentUid).collection("foods");
     }
 
     private void startFoodsSync(String uid) {
-        if (uid.equals(currentUid)) return; // 이미 같은 사용자로 동기화 중
+        if (uid.equals(currentUid) && foodsReg != null) return;
         stopFoodsSync();
         currentUid = uid;
+        startLeftoversSync(uid);
 
         foodsReg = foodsRef()
                 .orderBy(F_EXPIRY, Query.Direction.ASCENDING)
@@ -123,8 +132,37 @@ public class FoodRepository {
 
     private void stopFoodsSync() {
         if (foodsReg != null) { foodsReg.remove(); foodsReg = null; }
-        currentUid = null;
         foods.clear();
+        notifyChanged();
+    }
+
+    // ---------- Firestore 동기화 (Leftovers) ----------
+    private CollectionReference leftoversRef() {
+        return db.collection("users").document(currentUid).collection("leftovers");
+    }
+
+    private void startLeftoversSync(String uid) {
+        if (uid.equals(currentUid) && leftoversReg != null) return;
+        if (leftoversReg != null) { leftoversReg.remove(); leftoversReg = null; }
+
+        leftoversReg = leftoversRef()
+                .orderBy(F_L_SAFE_UNTIL, Query.Direction.ASCENDING)
+                .addSnapshotListener((snap, e) -> {
+                    if (e != null) { Log.e(TAG, "남은 요리 목록 수신 실패", e); return; }
+                    if (snap == null) return;
+
+                    leftovers.clear();
+                    for (DocumentSnapshot d : snap.getDocuments()) {
+                        Leftover l = leftoverFromDoc(d);
+                        if (l != null) leftovers.add(l);
+                    }
+                    notifyChanged();
+                });
+    }
+
+    private void stopLeftoversSync() {
+        if (leftoversReg != null) { leftoversReg.remove(); leftoversReg = null; }
+        leftovers.clear();
         notifyChanged();
     }
 
@@ -146,9 +184,8 @@ public class FoodRepository {
         return null;
     }
 
-    /** item.id 를 그대로 Firestore 문서 ID 로 사용 */
     public void addFood(FoodItem item) {
-        foods.add(item);          // 화면에 즉시 반영
+        foods.add(item);
         notifyChanged();
         if (currentUid == null) { Log.w(TAG, "로그인 전이라 서버에 저장하지 않음"); return; }
 
@@ -156,7 +193,6 @@ public class FoodRepository {
                 .addOnFailureListener(e -> Log.e(TAG, "식품 추가 실패", e));
     }
 
-    /** 수정: 같은 id 의 식품을 통째로 교체 */
     public void updateFood(FoodItem item) {
         for (int i = 0; i < foods.size(); i++) {
             if (foods.get(i).id.equals(item.id)) { foods.set(i, item); break; }
@@ -179,7 +215,7 @@ public class FoodRepository {
                 .addOnFailureListener(e -> Log.e(TAG, "식품 삭제 실패", e));
     }
 
-    // ---------- FoodItem <-> Firestore 변환 ----------
+    // ---------- 변환 (FoodItem) ----------
     private static Map<String, Object> toMap(FoodItem f) {
         Map<String, Object> m = new HashMap<>();
         m.put(F_NAME, f.name);
@@ -211,12 +247,54 @@ public class FoodRepository {
                 expiry);
 
         String status = d.getString(F_STATUS);
-        if (status != null) f.status = status; // 없으면 생성자 기본값 "양호"
+        if (status != null) f.status = status;
 
         Long remain = d.getLong(F_REMAIN_PERCENT);
         if (remain == null) remain = d.getLong(F_REMAIN);
         if (remain != null) f.remainPercent = Math.max(0, Math.min(100, remain.intValue()));
         return f;
+    }
+
+    // ---------- 변환 (Leftover) ----------
+    private static Map<String, Object> toMap(Leftover l) {
+        Map<String, Object> m = new HashMap<>();
+        m.put(F_L_NAME, l.name);
+        m.put(F_L_EMOJI, l.emoji);
+        m.put(F_L_SERVINGS, l.servings);
+        m.put(F_L_COOKED, toTimestamp(l.cookedDate));
+        m.put(F_L_SAFE_UNTIL, toTimestamp(l.safeUntil));
+        m.put(F_L_LOCATION, l.location);
+        m.put(F_L_ALARM, l.alarmOn);
+        m.put(F_L_REMAIN, l.remainPercent);
+        m.put(F_UPDATED_AT, FieldValue.serverTimestamp());
+        return m;
+    }
+
+    public static Leftover leftoverFromDoc(DocumentSnapshot d) {
+        LocalDate safeUntil = toLocalDate(d.getTimestamp(F_L_SAFE_UNTIL));
+        if (safeUntil == null) { Log.w(TAG, "안전 보관 기한 없는 남은 요리 문서 건너뜀: " + d.getId()); return null; }
+
+        LocalDate cooked = toLocalDate(d.getTimestamp(F_L_COOKED));
+        Long servings = d.getLong(F_L_SERVINGS);
+
+        Leftover l = new Leftover(
+                d.getId(),
+                d.getString(F_L_NAME),
+                d.getString(F_L_EMOJI),
+                servings == null ? 1 : servings.intValue(),
+                cooked == null ? LocalDate.now() : cooked,
+                safeUntil);
+
+        String location = d.getString(F_L_LOCATION);
+        if (location != null) l.location = location;
+
+        Boolean alarm = d.getBoolean(F_L_ALARM);
+        if (alarm != null) l.alarmOn = alarm;
+
+        Long remain = d.getLong(F_L_REMAIN);
+        if (remain != null) l.remainPercent = Math.max(0, Math.min(100, remain.intValue()));
+
+        return l;
     }
 
     private static Timestamp toTimestamp(LocalDate date) {
@@ -229,7 +307,7 @@ public class FoodRepository {
         return ts.toDate().toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
     }
 
-    // ---------- 남은 요리 (더미, 담당자가 Firestore 로 교체 예정) ----------
+    // ---------- 남은 요리 ----------
     public List<Leftover> getLeftovers() {
         List<Leftover> copy = new ArrayList<>(leftovers);
         Collections.sort(copy, (a, b) -> Long.compare(a.getDDay(), b.getDDay()));
@@ -243,6 +321,11 @@ public class FoodRepository {
 
     public void addLeftover(Leftover item) {
         leftovers.add(item);
+        notifyChanged();
+        if (currentUid == null) { Log.w(TAG, "로그인 전이라 서버에 저장하지 않음"); return; }
+
+        leftoversRef().document(item.id).set(toMap(item))
+                .addOnFailureListener(e -> Log.e(TAG, "남은 요리 추가 실패", e));
     }
 
     public void updateLeftover(Leftover item) {
@@ -250,12 +333,21 @@ public class FoodRepository {
             if (leftovers.get(i).id.equals(item.id)) { leftovers.set(i, item); break; }
         }
         notifyChanged();
+        if (currentUid == null) return;
+
+        leftoversRef().document(item.id).set(toMap(item), SetOptions.merge())
+                .addOnFailureListener(e -> Log.e(TAG, "남은 요리 수정 실패", e));
     }
 
     public void removeLeftover(String id) {
         for (int i = 0; i < leftovers.size(); i++) {
             if (leftovers.get(i).id.equals(id)) { leftovers.remove(i); return; }
         }
+        notifyChanged();
+        if (currentUid == null) return;
+
+        leftoversRef().document(id).delete()
+                .addOnFailureListener(e -> Log.e(TAG, "남은 요리 삭제 실패", e));
     }
 
     // ---------- 레시피 (더미) ----------
@@ -268,7 +360,6 @@ public class FoodRepository {
         return null;
     }
 
-    // 사용자가 직접 추가한 레시피 (지금은 메모리에만 저장, 앱 종료 시 초기화)
     public void addRecipe(Recipe recipe) {
         if (recipe.id == null) recipe.id = uid();
         recipe.custom = true;
@@ -279,12 +370,10 @@ public class FoodRepository {
         return RecipeAiClient.isAvailable();
     }
 
-    // 요리 이름으로 AI 레시피 초안 생성 (보유 식품 이름을 함께 보내 매칭되게 함)
     public void generateRecipeDraft(String dishName, RecipeAiClient.Callback callback) {
         recipeAi.generate(dishName, ownedFoodNames(), callback);
     }
 
-    // 보유 식품 이름 목록 (괄호 속 용량 제거, 중복 제거)
     private List<String> ownedFoodNames() {
         List<String> owned = new ArrayList<>();
         for (FoodItem f : getFoods()) {
@@ -294,8 +383,6 @@ public class FoodRepository {
         return owned;
     }
 
-    // ---------- 부족 재료 해결 방법 ----------
-    /** 부족 재료마다 대체 / 생략 / 꼭 필요 를 AI 로 추정. 대체 재료는 실제 보유 식품인지 다시 확인 */
     public void suggestSubstitutes(Recipe recipe, RecipeAiClient.SubstituteCallback callback) {
         List<FoodItem> foods = getFoods();
         RecipeRecommender.evaluate(recipe, foods);
@@ -314,7 +401,6 @@ public class FoodRepository {
                     if (food != null) {
                         sub.useFoodId = food.id;
                     } else {
-                        // 목록에 없는 재료를 제안한 경우: 대체로 쓰지 않음
                         sub.action = Substitution.REQUIRED;
                         sub.use = "";
                         sub.tip = "보유 재료 중에서 대신할 재료를 찾지 못했어요.";
@@ -331,19 +417,10 @@ public class FoodRepository {
         });
     }
 
-    /** 이전에 받은 해결 방법 (없으면 null) */
     public List<Substitution> getSubstitutions(String recipeId) {
         return substitutions.get(recipeId);
     }
 
-    // ---------- 조리 완료 ----------
-    /**
-     * 조리 완료 처리: 사용한 재료 잔여량(%) 반영(0 이하면 삭제) → 남은 음식 등록.
-     * 부족한 재료는 화면에서 차감 목록에 넣지 않으므로 여기서는 보유 식품만 다룸.
-     *
-     * @param newRemainPercents 식품 id → 조리 후 잔여량 % (바뀐 것만)
-     * @param leftover      남은 음식 (없으면 null)
-     */
     public void completeCooking(String recipeId, Map<String, Integer> newRemainPercents, Leftover leftover) {
         for (Map.Entry<String, Integer> e : newRemainPercents.entrySet()) {
             FoodItem food = getFood(e.getKey());
@@ -359,7 +436,6 @@ public class FoodRepository {
         substitutions.remove(recipeId);
     }
 
-    // ---------- 더미 데이터 (식품 더미는 제거됨) ----------
     private void seed() {
         LocalDate today = LocalDate.now();
 
@@ -396,7 +472,6 @@ public class FoodRepository {
         return UUID.randomUUID().toString();
     }
 
-    // 재료 생성 (보유 여부·임박 재료는 RecipeRecommender가 계산)
     private static Recipe.Ingredient ing(String foodName, String amount) {
         return new Recipe.Ingredient(foodName, amount);
     }
