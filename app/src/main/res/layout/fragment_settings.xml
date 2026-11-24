@@ -47,6 +47,29 @@
         android:layout_marginTop="12dp"
         android:text="계정 관리" />
 
+    <!-- 앱 사용법 / 취향(자주 먹는 식품·요리 유형) 다시 설정 -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_guide"
+        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginTop="12dp"
+        android:text="❔ 앱 사용법 다시 보기"
+        android:textColor="@color/green_dark"
+        app:cornerRadius="16dp"
+        app:strokeColor="@color/green" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_prefs"
+        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginTop="8dp"
+        android:text="⭐ 자주 먹는 식품 · 요리 유형 설정"
+        android:textColor="@color/green_dark"
+        app:cornerRadius="16dp"
+        app:strokeColor="@color/green" />
+
     <!-- TODO(팀원): 알림 시간 설정, 기본 보관 기한, 데이터 초기화 등 설정 항목 추가 -->
 
     <TextView

@@ -45,6 +45,7 @@ import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions;
 import com.savefood.app.MainActivity;
 import com.savefood.app.R;
 import com.savefood.app.data.FoodRepository;
+import com.savefood.app.data.UserPrefs;
 import com.savefood.app.model.FoodItem;
 import com.savefood.app.util.UiUtils;
 
@@ -341,11 +342,20 @@ public class ScanFragment extends Fragment {
 
     // ---------------- 식재료 ----------------
     private void setupQuickChips() {
-        for (FoodCatalog.Entry e : FoodCatalog.all()) {
+        List<String> catalogNames = new ArrayList<>();
+        for (FoodCatalog.Entry e : FoodCatalog.all()) catalogNames.add(e.name);
+        List<String> favorites = UserPrefs.get(requireContext()).favoriteFoods();
+
+        // 온보딩에서 고른 "자주 먹는 식품"을 맨 앞에(초록 테두리), 나머지는 기존 품목표 순서
+        for (String name : QuickFoodOrder.order(favorites, catalogNames)) {
             Chip chip = new Chip(requireContext());
-            chip.setText(e.emoji + " " + e.name);
+            chip.setText(FoodCatalog.emojiFor(name) + " " + name);
             chip.setCheckable(true);
-            chip.setOnClickListener(v -> applyFood(e.name));
+            if (favorites.contains(name)) {
+                chip.setChipStrokeColorResource(R.color.green);
+                chip.setChipStrokeWidth(UiUtils.dp(requireContext(), 2));
+            }
+            chip.setOnClickListener(v -> applyFood(name));
             chipsQuick.addView(chip);
         }
     }

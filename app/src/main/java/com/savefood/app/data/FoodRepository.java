@@ -50,6 +50,7 @@ public class FoodRepository {
     private static final String F_REGISTERED = "registeredDate";
     private static final String F_EXPIRY = "expiryDate";
     private static final String F_UPDATED_AT = "updatedAt";
+    private static final String F_REMAIN_PERCENT = "remainPercent";   // 없으면 100
 
     private static FoodRepository instance;
 
@@ -185,6 +186,7 @@ public class FoodRepository {
         m.put(F_LOCATION, f.location);
         m.put(F_QUANTITY, f.quantity);
         m.put(F_STATUS, f.status);
+        m.put(F_REMAIN_PERCENT, f.remainPercent);
         m.put(F_REGISTERED, toTimestamp(f.registeredDate));
         m.put(F_EXPIRY, toTimestamp(f.expiryDate));
         m.put(F_UPDATED_AT, FieldValue.serverTimestamp());
@@ -209,6 +211,9 @@ public class FoodRepository {
 
         String status = d.getString(F_STATUS);
         if (status != null) f.status = status; // 없으면 생성자 기본값 "양호"
+
+        Long remain = d.getLong(F_REMAIN_PERCENT);   // 예전 문서에는 없음 → 기본값 100 유지
+        if (remain != null) f.remainPercent = Math.max(0, Math.min(100, remain.intValue()));
         return f;
     }
 
@@ -236,6 +241,13 @@ public class FoodRepository {
 
     public void addLeftover(Leftover item) {
         leftovers.add(item);
+    }
+
+    public void updateLeftover(Leftover item) {
+        for (int i = 0; i < leftovers.size(); i++) {
+            if (leftovers.get(i).id.equals(item.id)) { leftovers.set(i, item); break; }
+        }
+        notifyChanged();
     }
 
     public void removeLeftover(String id) {

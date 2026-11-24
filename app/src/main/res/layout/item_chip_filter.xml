@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 온보딩 선택 칩 (여러 개 선택, 선택하면 체크 표시 + 초록색) -->
+<com.google.android.material.chip.Chip xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/Widget.MaterialComponents.Chip.Filter"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:textColor="@color/chip_filter_text"
+    android:textSize="14sp"
+    app:checkedIconTint="@color/green_dark"
+    app:chipBackgroundColor="@color/chip_filter_bg"
+    app:chipStrokeColor="@color/chip_filter_stroke"
+    app:chipStrokeWidth="1dp" />

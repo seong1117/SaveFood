@@ -16,6 +16,8 @@ public class FoodItem {
     public String location;   // 예: "냉장실 · 문 선반"
     public String status;     // 양호 / 주의 / 상함
     public int quantity;
+    /** 남은 양(%). 처음 등록한 양 기준으로 100 = 그대로, 0 = 다 사용(삭제). 홈 메뉴에서 0/25/50/75/100 중 선택 */
+    public int remainPercent = 100;
     public LocalDate registeredDate;
     public LocalDate expiryDate;
 

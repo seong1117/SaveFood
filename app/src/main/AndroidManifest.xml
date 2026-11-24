@@ -47,5 +47,8 @@
         <activity
             android:name=".ui.settings.AccountActivity"
             android:exported="false" />
+        <activity
+            android:name=".ui.onboarding.OnboardingActivity"
+            android:exported="false" />
     </application>
 </manifest>

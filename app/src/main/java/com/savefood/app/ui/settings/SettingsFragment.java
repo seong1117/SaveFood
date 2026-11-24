@@ -15,6 +15,7 @@ import com.google.firebase.auth.FirebaseUser;
 import com.savefood.app.BuildConfig;
 import com.savefood.app.R;
 import com.savefood.app.auth.AuthHelper;
+import com.savefood.app.ui.onboarding.OnboardingActivity;
 
 /** 설정: 계정 요약 + 계정 관리 화면 진입. (알림·기본 보관 기한 등 설정은 팀원 추가 예정) */
 public class SettingsFragment extends Fragment {
@@ -39,6 +40,12 @@ public class SettingsFragment extends Fragment {
 
         view.findViewById(R.id.btn_account).setOnClickListener(v ->
                 startActivity(new Intent(requireContext(), AccountActivity.class)));
+        // 앱 소개 처음부터 / 자주 먹는 식품·요리 유형만 다시 고르기
+        view.findViewById(R.id.btn_guide).setOnClickListener(v ->
+                startActivity(new Intent(requireContext(), OnboardingActivity.class)));
+        view.findViewById(R.id.btn_prefs).setOnClickListener(v ->
+                startActivity(new Intent(requireContext(), OnboardingActivity.class)
+                        .putExtra(OnboardingActivity.EXTRA_START_PAGE, OnboardingActivity.START_PREFERENCES)));
     }
 
     @Override

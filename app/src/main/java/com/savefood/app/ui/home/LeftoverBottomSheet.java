@@ -19,11 +19,17 @@ import com.savefood.app.data.FoodRepository;
 import com.savefood.app.model.Leftover;
 import com.savefood.app.util.UiUtils;
 
-/** 홈에서 남은 요리를 눌렀을 때 나오는 메뉴: 안전 보관 기한 추적 · 재조리 가이드 · 액션 */
+/**
+ * 홈에서 남은 요리를 눌렀을 때 나오는 메뉴: 안전 보관 기한 추적 · 재조리 가이드 · 남은 양 조절 · 액션.
+ * 식품 메뉴와 같은 방식으로, 남은 양을 0/25/50/75/100% 중에서 고른다. 0% 는 "다 먹음"이라 삭제된다.
+ */
 public class LeftoverBottomSheet extends BottomSheetDialogFragment {
 
     public interface Listener {
+        /** 남은 양을 0% 로 골라 다 먹은 경우 (목록에서 삭제) */
         void onLeftoverFinished(String leftoverId);
+        /** 남은 양을 25/50/75/100% 로 바꾼 경우 */
+        void onLeftoverRemainChanged(String leftoverId, int percent);
         void onLeftoverDiscarded(String leftoverId);
     }
 
@@ -84,12 +90,18 @@ public class LeftoverBottomSheet extends BottomSheetDialogFragment {
 
         // 액션
         v.findViewById(R.id.btn_close).setOnClickListener(x -> dismiss());
-        v.findViewById(R.id.btn_finished).setOnClickListener(x -> {
-            if (listener != null) listener.onLeftoverFinished(item.id);
-            dismiss();
-        });
-        v.findViewById(R.id.btn_edit).setOnClickListener(x ->
-                Toast.makeText(requireContext(), "TODO: 보관 정보 수정", Toast.LENGTH_SHORT).show());
+        // 남은 양 조절 및 안전 보관 기한 조절
+        new RemainPicker(v, item.remainPercent, item.safeUntil, item.servings + "인분 기준",
+                "안전 보관 기한 조절", "다 먹음 (목록에서 삭제)", (percent, newDate) -> {
+                    if (percent == 0) {
+                        if (listener != null) listener.onLeftoverFinished(item.id);
+                    } else {
+                        item.remainPercent = percent;
+                        item.safeUntil = newDate;
+                        FoodRepository.get().updateLeftover(item);
+                    }
+                    dismiss();
+                });
         v.findViewById(R.id.btn_discard).setOnClickListener(x -> {
             if (listener != null) listener.onLeftoverDiscarded(item.id);
             dismiss();

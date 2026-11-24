@@ -22,6 +22,8 @@ import com.savefood.app.R;
 import com.savefood.app.data.FoodRepository;
 import com.savefood.app.data.RecipeAiClient;
 import com.savefood.app.data.RecipeRecommender;
+import com.savefood.app.data.RecipeTypes;
+import com.savefood.app.data.UserPrefs;
 import com.savefood.app.model.FoodItem;
 import com.savefood.app.model.Recipe;
 
@@ -80,7 +82,32 @@ public class AddRecipeActivity extends AppCompatActivity {
 
         setupEmojiChips();
         setupFridgeChips();
+        setupMyDishChips();
         addIngredientRow("", "");
+    }
+
+    // ---------- 내가 자주 해 먹는 요리 (온보딩에서 고른 유형) ----------
+    private void setupMyDishChips() {
+        List<String> dishes = RecipeTypes.dishesFor(UserPrefs.get(this).recipeTypes(), 12);
+        if (dishes.isEmpty()) return;   // 고른 유형이 없으면 이 줄은 숨겨 둔다
+
+        TextView title = findViewById(R.id.tv_my_dishes_title);
+        ChipGroup group = findViewById(R.id.chip_group_my_dishes);
+        title.setText(repo.isRecipeAiAvailable()
+                ? "내가 자주 해 먹는 요리 · 고른 뒤 ✨ AI로 채우기를 눌러 보세요"
+                : "내가 자주 해 먹는 요리 · 누르면 이름이 들어가요");
+        for (String dish : dishes) {
+            Chip chip = new Chip(this);
+            chip.setText(dish);
+            chip.setOnClickListener(v -> {
+                etName.setText(dish);
+                etName.setSelection(dish.length());
+                tilName.setError(null);
+            });
+            group.addView(chip);
+        }
+        title.setVisibility(View.VISIBLE);
+        findViewById(R.id.scroll_my_dishes).setVisibility(View.VISIBLE);
     }
 
     // ---------- 이모지 ----------

@@ -6,7 +6,6 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -22,11 +21,17 @@ import com.savefood.app.util.UiUtils;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 
-/** 홈에서 식품을 눌렀을 때 나오는 메뉴: 보관 기한 추적 · 상태 정보 · 액션 */
+/**
+ * 홈에서 식품을 눌렀을 때 나오는 메뉴: 보관 기한 추적 · 상태 정보 · 남은 양 조절(0/25/50/75/100%) · 액션.
+ * 남은 양을 0% 로 고르면 "다 사용"이라 목록에서 삭제된다. (남은 요리 메뉴와 같은 방식)
+ */
 public class FoodMenuBottomSheet extends BottomSheetDialogFragment {
 
     public interface Listener {
+        /** 남은 양을 0% 로 골라 다 사용한 경우 (목록에서 삭제) */
         void onFoodConsumed(String foodId);
+        /** 남은 양을 25/50/75/100% 로 바꾼 경우 */
+        void onFoodRemainChanged(String foodId, int percent);
         void onFoodDiscarded(String foodId);
         void onShowRecipes(String foodId);
     }
@@ -96,12 +101,18 @@ public class FoodMenuBottomSheet extends BottomSheetDialogFragment {
             if (listener != null) listener.onShowRecipes(food.id);
             dismiss();
         });
-        v.findViewById(R.id.btn_consumed).setOnClickListener(x -> {
-            if (listener != null) listener.onFoodConsumed(food.id);
-            dismiss();
-        });
-        v.findViewById(R.id.btn_edit).setOnClickListener(x ->
-                Toast.makeText(requireContext(), "TODO: 수량·기한 수정 다이얼로그", Toast.LENGTH_SHORT).show());
+        // 남은 양 조절 및 소비기한 조절
+        new RemainPicker(v, food.remainPercent, food.expiryDate, "수량 " + food.quantity + " 기준",
+                "소비기한 조절", "다 사용 (목록에서 삭제)", (percent, newDate) -> {
+                    if (percent == 0) {
+                        if (listener != null) listener.onFoodConsumed(food.id);
+                    } else {
+                        food.remainPercent = percent;
+                        food.expiryDate = newDate;
+                        FoodRepository.get().updateFood(food);
+                    }
+                    dismiss();
+                });
         v.findViewById(R.id.btn_discard).setOnClickListener(x -> {
             if (listener != null) listener.onFoodDiscarded(food.id);
             dismiss();
