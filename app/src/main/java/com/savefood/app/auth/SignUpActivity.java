@@ -1,5 +1,6 @@
 package com.savefood.app.auth;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Toast;
@@ -17,6 +18,7 @@ import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.UserProfileChangeRequest;
 import com.savefood.app.R;
 import com.savefood.app.data.UserRepository;
+import com.savefood.app.ui.onboarding.OnboardingActivity;
 
 /**
  * 회원가입: 닉네임·이메일·비밀번호 입력 → 계정 생성 → 닉네임 저장 → 인증 메일 발송 → users/{uid} 문서 생성
@@ -107,8 +109,16 @@ public class SignUpActivity extends AppCompatActivity {
             UserRepository.get().saveNewUser(user, nickname);   // users/{uid} 프로필 문서
             setLoading(false);
             Toast.makeText(this, "가입 완료! 인증 메일을 보냈어요", Toast.LENGTH_LONG).show();
-            AuthHelper.openMain(this);
+            openOnboarding();
         });
+    }
+
+    /** 가입 직후 한 번: 앱 소개 + 자주 먹는 식품·요리 유형 고르기. 끝나면 메인으로 간다. */
+    private void openOnboarding() {
+        Intent intent = new Intent(this, OnboardingActivity.class);
+        intent.putExtra(OnboardingActivity.EXTRA_FROM_SIGNUP, true);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(intent);
     }
 
     private void setLoading(boolean loading) {

@@ -196,20 +196,8 @@
             android:layout_marginTop="16dp"
             android:text="🍳 이 재료로 레시피 보기" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_consumed"
-            style="@style/Widget.SaveFood.MenuRow"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="✔ 소비 완료" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_edit"
-            style="@style/Widget.SaveFood.MenuRow"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="✎ 수량·기한 수정" />
+        <!-- 남은 양 조절 (식품 메뉴와 남은 요리 메뉴 공통) -->
+        <include layout="@layout/view_remain_picker" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_discard"

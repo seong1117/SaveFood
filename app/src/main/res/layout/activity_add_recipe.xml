@@ -58,6 +58,29 @@
                     android:maxLines="1" />
             </com.google.android.material.textfield.TextInputLayout>
 
+            <!-- 내가 자주 해 먹는 요리 (온보딩에서 고른 유형의 대표 요리, 고른 게 없으면 숨김) -->
+            <TextView
+                android:id="@+id/tv_my_dishes_title"
+                style="@style/SaveFood.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:visibility="gone" />
+
+            <HorizontalScrollView
+                android:id="@+id/scroll_my_dishes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none"
+                android:visibility="gone">
+
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/chip_group_my_dishes"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:singleLine="true" />
+            </HorizontalScrollView>
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

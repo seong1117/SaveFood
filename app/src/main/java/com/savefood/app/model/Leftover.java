@@ -13,6 +13,8 @@ public class Leftover {
     public LocalDate safeUntil;   // 안전 보관 기한
     public String location;       // 보관 장소 (냉장실 / 냉동실 / 실온)
     public boolean alarmOn = true;
+    /** 남은 양(%). 조리한 양 기준으로 100 = 그대로, 0 = 다 먹음(삭제). 식품과 같은 방식으로 조절 */
+    public int remainPercent = 100;
 
     public Leftover() { }
 

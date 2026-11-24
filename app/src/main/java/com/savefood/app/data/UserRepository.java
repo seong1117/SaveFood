@@ -16,7 +16,9 @@ import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.firestore.SetOptions;
 import com.google.firebase.firestore.WriteBatch;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -70,6 +72,42 @@ public class UserRepository {
         db().collection("users").document(uid)
                 .set(doc, SetOptions.merge())
                 .addOnFailureListener(e -> Log.w(TAG, "닉네임 저장 실패", e));
+    }
+
+    public interface PrefsCallback {
+        void onLoaded(boolean onboarded, List<String> favoriteFoods, List<String> recipeTypes);
+    }
+
+    /** 온보딩에서 고른 취향 저장: users/{uid} 에 favoriteFoods, recipeTypes, onboardingDone */
+    public void savePreferences(String uid, List<String> favoriteFoods, List<String> recipeTypes) {
+        Map<String, Object> doc = new HashMap<>();
+        doc.put("onboardingDone", true);
+        doc.put("favoriteFoods", new ArrayList<>(favoriteFoods));
+        doc.put("recipeTypes", new ArrayList<>(recipeTypes));
+        doc.put("preferencesUpdatedAt", FieldValue.serverTimestamp());
+        db().collection("users").document(uid)
+                .set(doc, SetOptions.merge())
+                .addOnFailureListener(e -> Log.w(TAG, "취향 저장 실패 (Firestore 규칙 확인)", e));
+    }
+
+    /** 저장된 취향 불러오기. 문서가 없거나 실패하면 콜백을 부르지 않는다. */
+    public void loadPreferences(String uid, PrefsCallback callback) {
+        db().collection("users").document(uid).get()
+                .addOnSuccessListener(snap -> {
+                    if (!snap.exists()) return;
+                    boolean done = Boolean.TRUE.equals(snap.getBoolean("onboardingDone"));
+                    callback.onLoaded(done, toStringList(snap.get("favoriteFoods")),
+                            toStringList(snap.get("recipeTypes")));
+                })
+                .addOnFailureListener(e -> Log.w(TAG, "취향 불러오기 실패", e));
+    }
+
+    private static List<String> toStringList(Object value) {
+        List<String> result = new ArrayList<>();
+        if (value instanceof List) {
+            for (Object o : (List<?>) value) if (o != null) result.add(o.toString());
+        }
+        return result;
     }
 
     /** 사용자 문서와 하위 컬렉션 전체 삭제 (탈퇴 시 사용) */

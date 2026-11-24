@@ -72,7 +72,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="실제로 사용한 만큼 남은 수량을 맞춰 주세요. 0이 되면 냉장고에서 삭제돼요." />
+                    android:text="재료를 얼마나 썼는지 골라 주세요 (보유량 기준 %). 100%를 쓰면 냉장고에서 삭제돼요." />
 
                 <TextView
                     style="@style/SaveFood.Title"

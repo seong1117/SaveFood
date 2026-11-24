@@ -26,6 +26,13 @@ public final class UiUtils {
                 urgent ? R.color.red : R.color.green_dark));
     }
 
+    /** 보관 장소 뒤에 잔여량 표시 (예: "냉장실 · 잔여 50%") */
+    public static String withRemain(String location, com.savefood.app.model.FoodItem food) {
+        String remain = food.getRemainPercentText();
+        if (remain.isEmpty()) return location;
+        return location == null || location.isEmpty() ? remain : location + " · " + remain;
+    }
+
     public static int dp(android.content.Context c, int dp) {
         return Math.round(dp * c.getResources().getDisplayMetrics().density);
     }

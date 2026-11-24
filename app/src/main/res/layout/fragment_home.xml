@@ -1,20 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <androidx.core.widget.NestedScrollView
+    <!-- 위쪽: 헤더·임박 카드는 목록을 올리면 접히고, 탭은 항상 고정 -->
+    <com.google.android.material.appbar.AppBarLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:clipToPadding="false"
-        android:paddingBottom="96dp">
+        android:layout_height="wrap_content"
+        android:background="@color/white"
+        app:elevation="0dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="20dp">
+            android:paddingHorizontal="20dp"
+            android:paddingTop="20dp"
+            android:paddingBottom="12dp"
+            app:layout_scrollFlags="scroll|enterAlways">
 
             <!-- 헤더 -->
             <LinearLayout
@@ -53,7 +57,7 @@
                     android:textSize="22sp" />
             </LinearLayout>
 
-            <!-- 소비기한 임박 -->
+            <!-- 소비기한 임박 (식품 + 남은 요리) -->
             <LinearLayout
                 android:id="@+id/card_urgent"
                 android:layout_width="match_parent"
@@ -66,7 +70,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="⏰ 소비기한 임박 식품"
+                    android:text="⏰ 소비기한 임박"
                     android:textColor="@color/red"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -77,66 +81,32 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp" />
             </LinearLayout>
-
-            <!-- 남은 요리 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    style="@style/SaveFood.Title"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="남은 요리"
-                    android:textSize="18sp" />
-
-                <TextView
-                    android:id="@+id/tv_leftover_all"
-                    style="@style/SaveFood.Caption"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:padding="4dp"
-                    android:text="전체보기 ›" />
-            </LinearLayout>
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rv_leftover"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:clipToPadding="false"
-                android:nestedScrollingEnabled="false" />
-
-            <TextView
-                android:id="@+id/tv_leftover_empty"
-                style="@style/SaveFood.Caption"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="남은 요리가 없어요."
-                android:visibility="gone" />
-
-            <!-- 소비기한별 식품 목록 -->
-            <TextView
-                style="@style/SaveFood.Title"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="소비기한별 식품 목록"
-                android:textSize="18sp" />
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rv_food"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:nestedScrollingEnabled="false" />
         </LinearLayout>
-    </androidx.core.widget.NestedScrollView>
+
+        <!-- 냉장고 / 냉동고 / 실온 -->
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/tabs"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:tabGravity="fill"
+            app:tabIndicatorColor="@color/green"
+            app:tabIndicatorFullWidth="true"
+            app:tabMode="fixed"
+            app:tabSelectedTextColor="@color/green_dark"
+            app:tabTextColor="@color/text_secondary" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/border" />
+    </com.google.android.material.appbar.AppBarLayout>
+
+    <!-- 보관 위치별 페이지 (왼쪽으로 스와이프하면 다음 위치) -->
+    <androidx.viewpager2.widget.ViewPager2
+        android:id="@+id/pager"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior" />
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/fab_scan"
@@ -148,4 +118,43 @@
         app:backgroundTint="@color/green"
         app:srcCompat="@drawable/ic_camera"
         app:tint="@color/white" />
-</FrameLayout>
+
+    <!-- 다중 선택 삭제 액션바 (하단 고정) -->
+    <LinearLayout
+        android:id="@+id/layout_batch_action"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@color/white"
+        android:elevation="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="16dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tv_selected_count"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_batch_delete"
+            style="@style/Widget.SaveFood.Button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:backgroundTint="@color/red"
+            android:text="삭제" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_batch_cancel"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="취소" />
+    </LinearLayout>
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

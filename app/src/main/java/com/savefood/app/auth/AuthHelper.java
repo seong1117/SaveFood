@@ -7,6 +7,7 @@ import com.google.firebase.FirebaseApp;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.savefood.app.MainActivity;
+import com.savefood.app.data.UserPrefs;
 
 /**
  * Firebase 설정(google-services.json)이 없는 환경에서도 앱이 죽지 않도록
@@ -37,6 +38,7 @@ public final class AuthHelper {
 
     /** 메인 화면으로 이동하며 기존 화면 스택을 모두 비운다. */
     public static void openMain(Context context) {
+        UserPrefs.get(context).syncFromServer();   // 새 기기에서 로그인해도 취향(자주 먹는 식품 등) 이어받기
         Intent intent = new Intent(context, MainActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         context.startActivity(intent);
