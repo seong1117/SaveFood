@@ -98,6 +98,8 @@ public class HomeFragment extends Fragment
 
         view.findViewById(R.id.btn_batch_delete).setOnClickListener(v -> deleteSelectedItems());
         view.findViewById(R.id.btn_batch_cancel).setOnClickListener(v -> exitSelectionMode());
+        view.findViewById(R.id.btn_move_left).setOnClickListener(v -> moveSelectedItems(false));
+        view.findViewById(R.id.btn_move_right).setOnClickListener(v -> moveSelectedItems(true));
 
         onBackPressedCallback = new OnBackPressedCallback(false) {
             @Override
@@ -219,8 +221,104 @@ public class HomeFragment extends Fragment
         tvSelectedCount.setText(selectedIds.size() + "개 선택됨");
         layoutBatchAction.setVisibility(isSelectionMode ? View.VISIBLE : View.GONE);
         fabScan.setVisibility(isSelectionMode ? View.GONE : View.VISIBLE);
+        if (isSelectionMode) {
+            updateMoveButtonLabels();
+        }
         if (pagerAdapter != null) {
             pagerAdapter.setSelectionState(isSelectionMode, selectedIds);
+        }
+    }
+
+    private void updateMoveButtonLabels() {
+        StorageType currentType = StorageType.FRIDGE;
+        for (String id : selectedIds) {
+            FoodItem food = repo.getFood(id);
+            if (food != null) {
+                currentType = StorageType.from(food.location);
+                break;
+            } else {
+                Leftover leftover = repo.getLeftover(id);
+                if (leftover != null) {
+                    currentType = StorageType.from(leftover.location);
+                    break;
+                }
+            }
+        }
+
+        StorageType prev = getPrevStorage(currentType);
+        StorageType next = getNextStorage(currentType);
+
+        View view = getView();
+        if (view != null) {
+            android.widget.Button btnLeft = view.findViewById(R.id.btn_move_left);
+            android.widget.Button btnRight = view.findViewById(R.id.btn_move_right);
+            if (btnLeft != null) {
+                btnLeft.setText("◀ " + prev.label + getParticle(prev) + " 이동");
+            }
+            if (btnRight != null) {
+                btnRight.setText(next.label + getParticle(next) + " 이동 ▶");
+            }
+        }
+    }
+
+    private String getParticle(StorageType type) {
+        return type == StorageType.ROOM ? "으로" : "로";
+    }
+
+    private void moveSelectedItems(boolean right) {
+        if (selectedIds.isEmpty()) return;
+        int count = selectedIds.size();
+        StorageType targetType = null;
+
+        for (String id : selectedIds) {
+            FoodItem food = repo.getFood(id);
+            if (food != null) {
+                StorageType current = StorageType.from(food.location);
+                StorageType next = right ? getNextStorage(current) : getPrevStorage(current);
+                targetType = next;
+                food.location = getStorageString(next);
+                repo.updateFood(food);
+            } else {
+                Leftover leftover = repo.getLeftover(id);
+                if (leftover != null) {
+                    StorageType current = StorageType.from(leftover.location);
+                    StorageType next = right ? getNextStorage(current) : getPrevStorage(current);
+                    targetType = next;
+                    leftover.location = getStorageString(next);
+                    repo.updateLeftover(leftover);
+                }
+            }
+        }
+        exitSelectionMode();
+        refresh();
+        String targetName = targetType != null ? targetType.label : "";
+        Toast.makeText(requireContext(), count + "개 항목을 [" + targetName + "] (으)로 이동했어요", Toast.LENGTH_SHORT).show();
+    }
+
+    private StorageType getNextStorage(StorageType current) {
+        switch (current) {
+            case FRIDGE: return StorageType.FREEZER;
+            case FREEZER: return StorageType.ROOM;
+            case ROOM: return StorageType.FRIDGE;
+            default: return StorageType.FRIDGE;
+        }
+    }
+
+    private StorageType getPrevStorage(StorageType current) {
+        switch (current) {
+            case FRIDGE: return StorageType.ROOM;
+            case FREEZER: return StorageType.FRIDGE;
+            case ROOM: return StorageType.FREEZER;
+            default: return StorageType.FRIDGE;
+        }
+    }
+
+    private String getStorageString(StorageType type) {
+        switch (type) {
+            case FREEZER: return "냉동실";
+            case ROOM: return "실온";
+            case FRIDGE:
+            default: return "냉장실";
         }
     }
 
