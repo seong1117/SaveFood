@@ -50,6 +50,8 @@ public class AddRecipeActivity extends AppCompatActivity {
     private ChipGroup chipDifficulty;
     private LinearLayout layoutIngredients, layoutSteps;
     private String emoji = DEFAULT_EMOJI;
+    // AI 로 채울 때 찾은 유튜브 영상 (요리 이름을 바꾸면 버림)
+    private String draftName, draftVideoId, draftVideoTitle;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -84,7 +86,21 @@ public class AddRecipeActivity extends AppCompatActivity {
         setupFridgeChips();
         setupMyDishChips();
         addIngredientRow("", "");
+
+        // AI 로 채운 뒤 요리 이름을 바꾸면 그 영상은 맞지 않으므로 버림
+        etName.addTextChangedListener(new SimpleWatcher(s -> {
+            if (draftName != null && !draftName.equals(s.trim())) clearDraftVideo();
+        }));
     }
+
+    private void clearDraftVideo() {
+        draftName = null;
+        draftVideoId = null;
+        draftVideoTitle = null;
+        tvAiNotice.setText(AI_NOTICE);
+    }
+
+    private static final String AI_NOTICE = "✨ AI 추정 결과예요. 내용을 확인하고 필요하면 수정해 주세요.";
 
     // ---------- 내가 자주 해 먹는 요리 (온보딩에서 고른 유형) ----------
     private void setupMyDishChips() {
@@ -232,6 +248,12 @@ public class AddRecipeActivity extends AppCompatActivity {
                 if (isFinishing() || isDestroyed()) return;
                 setAiLoading(false);
                 applyDraft(draft);
+                draftName = name;
+                draftVideoId = draft.videoId;
+                draftVideoTitle = draft.videoTitle;
+                tvAiNotice.setText(draft.hasVideo()
+                        ? AI_NOTICE + "\n🎬 영상: " + draft.videoTitle
+                        : AI_NOTICE + "\n🎬 저장하면 상세 화면에서 유튜브 레시피 영상을 찾아볼 수 있어요.");
                 tvAiNotice.setVisibility(View.VISIBLE);
             }
 
@@ -309,6 +331,13 @@ public class AddRecipeActivity extends AppCompatActivity {
 
         Chip checked = findViewById(chipDifficulty.getCheckedChipId());
         recipe.difficulty = checked != null ? checked.getText().toString() : "쉬움";
+
+        // 유튜브 영상: AI 가 찾은 영상이 있으면 저장, 없으면 상세 화면에서 검색 링크로 보여 줌
+        if (name.equals(draftName)) {
+            recipe.videoId = draftVideoId;
+            recipe.videoTitle = draftVideoTitle;
+        }
+        recipe.videoQuery = recipe.searchQuery();
 
         repo.addRecipe(recipe);
         Toast.makeText(this, "레시피를 추가했어요", Toast.LENGTH_SHORT).show();

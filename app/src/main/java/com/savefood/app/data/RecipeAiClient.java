@@ -116,7 +116,21 @@ public class RecipeAiClient {
 
     public void generate(String dishName, List<String> ownedFoods, Callback callback) {
         String user = "요리 이름: " + dishName + "\n보유 재료: " + joinOrNone(ownedFoods);
-        runAsync(() -> parseRecipe(chat(SYSTEM_PROMPT, user), dishName), callback::onSuccess, callback::onError);
+        runAsync(() -> {
+            Recipe r = parseRecipe(chat(SYSTEM_PROMPT, user), dishName);
+            attachVideo(r);
+            return r;
+        }, callback::onSuccess, callback::onError);
+    }
+
+    // 유튜브에서 맞는 영상 찾기 (실패해도 검색어는 남겨 검색 링크로 볼 수 있게)
+    private static void attachVideo(Recipe r) {
+        r.videoQuery = r.searchQuery();
+        YoutubeClient.Video video = YoutubeClient.search(r.videoQuery);
+        if (video != null) {
+            r.videoId = video.id;
+            r.videoTitle = video.title;
+        }
     }
 
     /** 부족 재료 해결 방법. 반환 목록의 use 는 이름만 있고, 보유 식품 확인은 저장소에서 함 */
@@ -164,6 +178,26 @@ public class RecipeAiClient {
 
     // ---------- 요청 ----------
     private String chat(String systemPrompt, String userContent) throws IOException, JSONException, AiException {
+        try {
+            return chatOnce(systemPrompt, userContent);
+        } catch (RateLimitException e) {
+            // 무료 한도(분당 요청·토큰) 초과: 잠깐 기다렸다가 한 번만 다시 시도
+            try {
+                Thread.sleep(e.waitMillis);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                throw new AiException(e.getMessage());
+            }
+            try {
+                return chatOnce(systemPrompt, userContent);
+            } catch (RateLimitException again) {
+                throw new AiException(again.getMessage());
+            }
+        }
+    }
+
+    private String chatOnce(String systemPrompt, String userContent)
+            throws IOException, JSONException, AiException, RateLimitException {
         JSONObject body = new JSONObject()
                 .put("model", MODEL)
                 .put("temperature", 0.3)
@@ -188,7 +222,7 @@ public class RecipeAiClient {
             if (code != HttpURLConnection.HTTP_OK) {
                 Log.w(TAG, "HTTP " + code + ": " + readAll(conn.getErrorStream()));
                 if (code == 401) throw new AiException("AI 키가 올바르지 않아요. local.properties 를 확인해 주세요.");
-                if (code == 429) throw new AiException("AI 요청이 많아요. 잠시 후 다시 시도해 주세요.");
+                if (code == 429) throw new RateLimitException(retryAfterMillis(conn));
                 throw new AiException("AI 서버 오류가 발생했어요. (" + code + ")");
             }
             JSONObject res = new JSONObject(readAll(conn.getInputStream()));
@@ -302,8 +336,26 @@ public class RecipeAiClient {
         return Math.max(min, Math.min(max, v));
     }
 
+    // Retry-After(초) 헤더를 따르되 1~20초 사이로 제한
+    private static long retryAfterMillis(HttpURLConnection conn) {
+        long seconds = 10;
+        try {
+            String header = conn.getHeaderField("Retry-After");
+            if (header != null) seconds = (long) Math.ceil(Double.parseDouble(header.trim()));
+        } catch (NumberFormatException ignored) { }
+        return Math.max(1, Math.min(20, seconds)) * 1000L;
+    }
+
     /** 사용자에게 그대로 보여 줄 오류 */
     static class AiException extends Exception {
         AiException(String message) { super(message); }
+    }
+
+    private static class RateLimitException extends Exception {
+        final long waitMillis;
+        RateLimitException(long waitMillis) {
+            super("AI 요청이 많아요. 잠시 후 다시 시도해 주세요.");
+            this.waitMillis = waitMillis;
+        }
     }
 }

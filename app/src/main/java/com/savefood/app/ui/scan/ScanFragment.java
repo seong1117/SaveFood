@@ -740,7 +740,7 @@ public class ScanFragment extends Fragment {
         FoodItem item = new FoodItem(UUID.randomUUID().toString(), name, FoodCatalog.emojiFor(name),
                 location, quantity, registered, expiryDate);
         item.status = statusText();
-        FoodRepository.get().addFood(item);   // TODO(팀원): Firestore 저장
+        FoodRepository.get().addFood(item);   // 화면 반영 + Firestore 저장 (로그인 시)
     }
 
     private int locationButton(String location) {

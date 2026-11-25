@@ -1,10 +1,15 @@
 package com.savefood.app.ui.recipe;
 
 import android.app.Activity;
+import android.annotation.SuppressLint;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -39,6 +44,7 @@ public class RecipeDetailActivity extends AppCompatActivity {
     private LinearLayout layoutSubstitutes;
     private MaterialButton btnFindSub;
     private ProgressBar progressSub;
+    private WebView webVideo;
 
     // 조리 완료 화면에서 저장하면 상세 화면도 닫음
     private final ActivityResultLauncher<Intent> cookDoneLauncher = registerForActivityResult(
@@ -93,12 +99,81 @@ public class RecipeDetailActivity extends AppCompatActivity {
             steps.addView(row);
         }
 
+        setupVideo();
+
         // 조리 완료 → 사용한 재료 확인 → 남은 음식 보관 등록
         findViewById(R.id.btn_done).setOnClickListener(v -> {
             Intent intent = new Intent(this, CookDoneActivity.class);
             intent.putExtra(CookDoneActivity.EXTRA_RECIPE_ID, recipe.id);
             cookDoneLauncher.launch(intent);
         });
+    }
+
+    // ---------- 유튜브 영상 ----------
+    @SuppressLint("SetJavaScriptEnabled")   // 유튜브 플레이어(iframe)는 자바스크립트가 필요함
+    private void setupVideo() {
+        webVideo = findViewById(R.id.web_video);
+        TextView tvTitle = findViewById(R.id.tv_video_title);
+        MaterialButton btn = findViewById(R.id.btn_video);
+        btn.setOnClickListener(v -> openInYoutube());
+
+        if (!recipe.hasVideo()) {
+            btn.setText("🔍 유튜브에서 \"" + recipe.searchQuery() + "\" 영상 찾기");
+            return;
+        }
+        btn.setText("▶ 유튜브 앱에서 보기");
+        if (recipe.videoTitle != null && !recipe.videoTitle.isEmpty()) {
+            tvTitle.setText("🎬 " + recipe.videoTitle);
+            tvTitle.setVisibility(View.VISIBLE);
+        }
+
+        // 16:9 크기 (화면 너비 - 바깥 여백 20dp*2 - 카드 안쪽 여백 14dp*2)
+        int width = getResources().getDisplayMetrics().widthPixels - UiUtils.dp(this, 68);
+        View frame = findViewById(R.id.frame_video);
+        frame.getLayoutParams().height = width * 9 / 16;
+        WebSettings ws = webVideo.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        // 유튜브는 출처(Referer)가 없으면 재생을 막으므로 https 기본 주소로 불러옴
+        String html = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width, initial-scale=1'>"
+                + "<style>html,body{margin:0;padding:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%}</style>"
+                + "</head><body><iframe src='https://www.youtube-nocookie.com/embed/" + Uri.encode(recipe.videoId)
+                + "?playsinline=1&rel=0' allow='accelerometer; encrypted-media; gyroscope; picture-in-picture'"
+                + " referrerpolicy='strict-origin-when-cross-origin' allowfullscreen></iframe></body></html>";
+        webVideo.loadDataWithBaseURL("https://" + getPackageName(), html, "text/html", "UTF-8", null);
+        frame.setVisibility(View.VISIBLE);
+    }
+
+    private void openInYoutube() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(recipe.videoUrl())));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "영상을 열 수 있는 앱이 없어요", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (webVideo != null) webVideo.onPause();   // 화면을 벗어나면 소리 멈춤
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webVideo != null) webVideo.onResume();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (webVideo != null) {
+            if (webVideo.getParent() instanceof android.view.ViewGroup) {
+                ((android.view.ViewGroup) webVideo.getParent()).removeView(webVideo);
+            }
+            webVideo.destroy();
+            webVideo = null;
+        }
+        super.onDestroy();
     }
 
     // ---------- 부족 재료 해결 방법 ----------

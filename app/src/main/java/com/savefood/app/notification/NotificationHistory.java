@@ -4,7 +4,7 @@ import android.util.Log;
 
 import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.Timestamp;
-import com.google.firebase.auth.FirebaseAuth;
+import com.savefood.app.auth.AuthHelper;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.CollectionReference;
 import com.google.firebase.firestore.DocumentSnapshot;
@@ -56,7 +56,7 @@ public final class NotificationHistory {
 
     /** 알림 기록 저장. Worker(백그라운드 스레드)에서 호출 */
     public static void saveBlocking(String title, List<String> lines) {
-        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        FirebaseUser user = AuthHelper.currentUser();
         if (user == null) return;
 
         Map<String, Object> data = new HashMap<>();
@@ -73,7 +73,7 @@ public final class NotificationHistory {
 
     /** 최근 알림 기록을 최신순으로 불러옴 (메인 스레드에서 결과 전달) */
     public static void loadRecent(int limit, Callback cb) {
-        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        FirebaseUser user = AuthHelper.currentUser();
         if (user == null) { cb.onLoaded(new ArrayList<>()); return; }
 
         col(user.getUid())

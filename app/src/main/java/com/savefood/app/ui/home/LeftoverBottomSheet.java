@@ -79,6 +79,7 @@ public class LeftoverBottomSheet extends BottomSheetDialogFragment {
         alarm.setChecked(item.alarmOn);
         alarm.setOnCheckedChangeListener((b, checked) -> {
             item.alarmOn = checked;
+            FoodRepository.get().updateLeftover(item);   // 스위치 값은 Firestore 에 저장
             // TODO(팀원): 알림 예약/취소 (WorkManager 또는 AlarmManager)
         });
 

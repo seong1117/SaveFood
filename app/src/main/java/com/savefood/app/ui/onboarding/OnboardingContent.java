@@ -70,5 +70,5 @@ final class OnboardingContent {
 
     static final String TYPES_TITLE = "자주 해 먹는\n요리 유형은요?";
     static final String TYPES_SUBTITLE =
-            "레시피를 추가할 때 고른 유형의 대표 요리를 바로 보여드려요.";
+            "고른 유형의 대표 요리는 AI가 레시피로 채워 레시피 탭에 저장해 드려요.";
 }

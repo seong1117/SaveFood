@@ -12,6 +12,7 @@ import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.SetOptions;
+import com.savefood.app.auth.AuthHelper;
 import com.savefood.app.model.FoodItem;
 import com.savefood.app.model.Leftover;
 import com.savefood.app.model.Recipe;
@@ -31,7 +32,10 @@ import java.util.UUID;
 /**
  * 데이터 저장소.
  *  - 식품(foods): Firestore users/{uid}/foods 와 실시간 동기화
- *  - 남은 요리 / 레시피: 아직 더미 데이터 (담당 팀원이 Firestore 로 교체 예정)
+ *  - 직접 추가한 레시피(recipes): Firestore users/{uid}/recipes 와 실시간 동기화
+ *    (기본 레시피 r1~r4 는 코드에 있는 더미, 게스트는 메모리에만 저장)
+ *  - 남은 요리(leftovers): Firestore users/{uid}/leftovers 와 실시간 동기화
+ *  - google-services.json 이 없으면(Firebase 미설정) 서버 없이 메모리에서만 동작
  *
  * 화면은 기존과 똑같이 getFoods() 등을 호출하면 됩니다.
  * 단, Firestore 데이터는 비동기로 도착하므로 화면에서
@@ -62,18 +66,24 @@ public class FoodRepository {
 
     private final List<FoodItem> foods = new ArrayList<>();
     private final List<Leftover> leftovers = new ArrayList<>();
-    private final List<Recipe> recipes = new ArrayList<>();
+    private final List<Recipe> recipes = new ArrayList<>();          // 기본(더미) 레시피
+    private final List<Recipe> customRecipes = new ArrayList<>();    // 직접 추가 (Firestore)
+    private final java.util.Set<String> pendingDishes = new java.util.HashSet<>(); // AI 생성 중인 요리 이름
     private final RecipeAiClient recipeAi = new RecipeAiClient();
     // 레시피별 부족 재료 해결 방법 (AI 추정, 조리 완료하면 지움)
     private final Map<String, List<Substitution>> substitutions = new HashMap<>();
 
-    private final FirebaseFirestore db = FirebaseFirestore.getInstance();
+    // Firebase 미설정이면 null (getInstance() 가 예외를 던지므로 미리 확인)
+    private final FirebaseFirestore db = AuthHelper.isFirebaseReady() ? FirebaseFirestore.getInstance() : null;
     private ListenerRegistration foodsReg;
+    private ListenerRegistration recipesReg;
+    private ListenerRegistration leftoversReg;
     private String currentUid;
     private final List<Runnable> changeListeners = new ArrayList<>();
 
     private FoodRepository() {
         seed();
+        if (db == null) { Log.w(TAG, "Firebase 미설정: 데이터는 메모리에만 저장됨"); return; }
         // 로그인하면 동기화 시작, 로그아웃하면 중지 (등록 즉시 현재 상태로 한 번 호출됨)
         FirebaseAuth.getInstance().addAuthStateListener(auth -> {
             FirebaseUser user = auth.getCurrentUser();
@@ -119,13 +129,56 @@ public class FoodRepository {
                     }
                     notifyChanged();
                 });
+
+        recipesReg = recipesRef(uid)
+                .orderBy(R_CREATED_AT, Query.Direction.ASCENDING)
+                .addSnapshotListener((snap, e) -> {
+                    if (e != null) { Log.e(TAG, "레시피 목록 수신 실패", e); return; }
+                    if (snap == null) return;
+
+                    customRecipes.clear();
+                    for (DocumentSnapshot d : snap.getDocuments()) {
+                        Recipe r = recipeFromDoc(d);
+                        if (r != null) customRecipes.add(r);
+                    }
+                    notifyChanged();
+                });
+
+        leftoversReg = leftoversRef(uid)
+                .orderBy(L_SAFE_UNTIL, Query.Direction.ASCENDING)
+                .addSnapshotListener((snap, e) -> {
+                    if (e != null) { Log.e(TAG, "남은 요리 목록 수신 실패", e); return; }
+                    if (snap == null) return;
+
+                    leftovers.clear();
+                    for (DocumentSnapshot d : snap.getDocuments()) {
+                        Leftover l = leftoverFromDoc(d);
+                        if (l != null) leftovers.add(l);
+                    }
+                    notifyChanged();
+                });
     }
 
     private void stopFoodsSync() {
         if (foodsReg != null) { foodsReg.remove(); foodsReg = null; }
+        if (recipesReg != null) { recipesReg.remove(); recipesReg = null; }
+        if (leftoversReg != null) { leftoversReg.remove(); leftoversReg = null; }
         currentUid = null;
         foods.clear();
+        customRecipes.clear();
+        leftovers.clear();
         notifyChanged();
+    }
+
+    /**
+     * 쓰기용 uid. 로그인 직후에는 AuthStateListener 가 아직 안 불려 currentUid 가 비어 있을 수 있어
+     * FirebaseAuth 의 현재 사용자로 한 번 더 확인한다. 게스트면 null.
+     */
+    private String writeUid() {
+        if (db == null) return null;
+        if (currentUid != null) return currentUid;
+        FirebaseUser user = AuthHelper.currentUser();
+        return user == null ? null : user.getUid();
     }
 
     // ---------- 식품 ----------
@@ -229,7 +282,7 @@ public class FoodRepository {
         return ts.toDate().toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
     }
 
-    // ---------- 남은 요리 (더미, 담당자가 Firestore 로 교체 예정) ----------
+    // ---------- 남은 요리 (Firestore users/{uid}/leftovers) ----------
     public List<Leftover> getLeftovers() {
         List<Leftover> copy = new ArrayList<>(leftovers);
         Collections.sort(copy, (a, b) -> Long.compare(a.getDDay(), b.getDDay()));
@@ -242,37 +295,255 @@ public class FoodRepository {
     }
 
     public void addLeftover(Leftover item) {
-        leftovers.add(item);
+        if (item.id == null) item.id = uid();
+        leftovers.add(item);       // 화면에 즉시 반영
+        notifyChanged();
+        String uid = writeUid();
+        if (uid == null) { Log.w(TAG, "로그인 전이라 남은 요리를 서버에 저장하지 않음"); return; }
+        leftoversRef(uid).document(item.id).set(leftoverToMap(item))
+                .addOnFailureListener(e -> Log.e(TAG, "남은 요리 추가 실패", e));
     }
 
+    /** 수정: 같은 id 의 남은 요리를 통째로 교체 (남은 양·기한·알림 설정 포함) */
     public void updateLeftover(Leftover item) {
         for (int i = 0; i < leftovers.size(); i++) {
             if (leftovers.get(i).id.equals(item.id)) { leftovers.set(i, item); break; }
         }
         notifyChanged();
+        String uid = writeUid();
+        if (uid == null) return;
+        leftoversRef(uid).document(item.id).set(leftoverToMap(item), SetOptions.merge())
+                .addOnFailureListener(e -> Log.e(TAG, "남은 요리 수정 실패", e));
     }
 
     public void removeLeftover(String id) {
         for (int i = 0; i < leftovers.size(); i++) {
-            if (leftovers.get(i).id.equals(id)) { leftovers.remove(i); return; }
+            if (leftovers.get(i).id.equals(id)) { leftovers.remove(i); break; }
         }
+        notifyChanged();
+        String uid = writeUid();
+        if (uid == null) return;
+        leftoversRef(uid).document(id).delete()
+                .addOnFailureListener(e -> Log.e(TAG, "남은 요리 삭제 실패", e));
     }
 
-    // ---------- 레시피 (더미) ----------
+    // ---------- Leftover <-> Firestore 변환 ----------
+    private static final String L_COOKED = "cookedDate";
+    private static final String L_SAFE_UNTIL = "safeUntil";
+
+    private CollectionReference leftoversRef(String uid) {
+        return db.collection("users").document(uid).collection("leftovers");
+    }
+
+    private static Map<String, Object> leftoverToMap(Leftover l) {
+        Map<String, Object> m = new HashMap<>();
+        m.put(F_NAME, l.name);
+        m.put(F_EMOJI, l.emoji);
+        m.put("servings", l.servings);
+        m.put(F_LOCATION, l.location);
+        m.put("alarmOn", l.alarmOn);
+        m.put(F_REMAIN_PERCENT, l.remainPercent);
+        m.put(L_COOKED, toTimestamp(l.cookedDate));
+        m.put(L_SAFE_UNTIL, toTimestamp(l.safeUntil));
+        m.put(F_UPDATED_AT, FieldValue.serverTimestamp());
+        return m;
+    }
+
+    private static Leftover leftoverFromDoc(DocumentSnapshot d) {
+        LocalDate safeUntil = toLocalDate(d.getTimestamp(L_SAFE_UNTIL));
+        if (safeUntil == null) { Log.w(TAG, "보관 기한 없는 남은 요리 건너뜀: " + d.getId()); return null; }
+        LocalDate cooked = toLocalDate(d.getTimestamp(L_COOKED));
+        Long servings = d.getLong("servings");
+        String emoji = d.getString(F_EMOJI);
+
+        Leftover l = new Leftover(d.getId(), d.getString(F_NAME),
+                emoji == null || emoji.isEmpty() ? "🍽️" : emoji,
+                servings == null ? 1 : Math.max(1, servings.intValue()),
+                cooked == null ? LocalDate.now() : cooked, safeUntil);
+        String location = d.getString(F_LOCATION);
+        l.location = location == null ? "냉장실" : location;
+        Boolean alarm = d.getBoolean("alarmOn");
+        l.alarmOn = alarm == null || alarm;
+        Long remain = d.getLong(F_REMAIN_PERCENT);
+        if (remain != null) l.remainPercent = Math.max(0, Math.min(100, remain.intValue()));
+        return l;
+    }
+
+    // ---------- 레시피 ----------
     public List<Recipe> getRecipes() {
-        return new ArrayList<>(recipes);
+        List<Recipe> all = new ArrayList<>(recipes);
+        all.addAll(customRecipes);
+        return all;
     }
 
     public Recipe getRecipe(String id) {
-        for (Recipe r : recipes) if (r.id.equals(id)) return r;
+        if (id == null) return null;
+        for (Recipe r : getRecipes()) if (id.equals(r.id)) return r;
         return null;
     }
 
-    // 사용자가 직접 추가한 레시피 (지금은 메모리에만 저장, 앱 종료 시 초기화)
+    /** 같은 이름의 레시피가 이미 있는지 (공백·대소문자 무시) */
+    public boolean hasRecipeNamed(String name) {
+        String key = normalizeName(name);
+        for (Recipe r : getRecipes()) if (normalizeName(r.name).equals(key)) return true;
+        return false;
+    }
+
+    private static String normalizeName(String name) {
+        return name == null ? "" : name.replaceAll("\\s+", "").toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** 직접 추가한 레시피. 로그인 상태면 users/{uid}/recipes 에 저장 (게스트는 메모리에만) */
     public void addRecipe(Recipe recipe) {
         if (recipe.id == null) recipe.id = uid();
         recipe.custom = true;
-        recipes.add(recipe);
+        customRecipes.add(recipe);   // 화면에 즉시 반영
+        notifyChanged();
+
+        String uid = writeUid();
+        if (uid == null) { Log.w(TAG, "로그인 전이라 레시피를 서버에 저장하지 않음"); return; }
+        recipesRef(uid).document(recipe.id).set(recipeToMap(recipe))
+                .addOnFailureListener(e -> Log.e(TAG, "레시피 저장 실패", e));
+    }
+
+    public interface StarterCallback {
+        /** 모두 끝나면 메인 스레드에서 호출. added = 새로 저장된 레시피 수 */
+        void onFinished(int added);
+    }
+
+    /**
+     * 온보딩에서 고른 요리들을 AI 로 채워 레시피로 저장한다 (화면이 닫혀도 계속 진행).
+     * 이미 같은 이름의 레시피가 있거나 생성 중이면 건너뛴다. AI 키가 없으면 아무것도 하지 않는다.
+     * @return 실제로 생성을 시작한 요리 수
+     */
+    public int generateStarterRecipes(List<String> dishNames, StarterCallback callback) {
+        if (!isRecipeAiAvailable()) return 0;
+        List<String> todo = new ArrayList<>();
+        for (String dish : dishNames) {
+            if (dish == null || dish.trim().isEmpty()) continue;
+            String key = normalizeName(dish);
+            if (hasRecipeNamed(dish) || pendingDishes.contains(key)) continue;
+            pendingDishes.add(key);
+            todo.add(dish.trim());
+        }
+        if (todo.isEmpty()) return 0;
+
+        int[] left = {todo.size()};
+        int[] added = {0};
+        for (String dish : todo) {
+            // 실행기가 하나라 요청은 순서대로 하나씩 나감 (무료 한도 보호)
+            generateRecipeDraft(dish, new RecipeAiClient.Callback() {
+                @Override
+                public void onSuccess(Recipe draft) {
+                    pendingDishes.remove(normalizeName(dish));
+                    if (!hasRecipeNamed(draft.name)) {
+                        addRecipe(draft);
+                        added[0]++;
+                    }
+                    done();
+                }
+
+                @Override
+                public void onError(String message) {
+                    pendingDishes.remove(normalizeName(dish));
+                    Log.w(TAG, "추천 요리 생성 실패: " + dish + " / " + message);
+                    done();
+                }
+
+                private void done() {
+                    if (--left[0] == 0 && callback != null) callback.onFinished(added[0]);
+                }
+            });
+        }
+        return todo.size();
+    }
+
+    // ---------- Recipe <-> Firestore 변환 ----------
+    private static final String R_CREATED_AT = "createdAt";
+
+    private CollectionReference recipesRef(String uid) {
+        return db.collection("users").document(uid).collection("recipes");
+    }
+
+    private static Map<String, Object> recipeToMap(Recipe r) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("name", r.name);
+        m.put("emoji", r.emoji);
+        m.put("minutes", r.minutes);
+        m.put("servings", r.servings);
+        m.put("difficulty", r.difficulty);
+
+        List<Map<String, Object>> ings = new ArrayList<>();
+        for (Recipe.Ingredient ing : r.ingredients) {
+            Map<String, Object> im = new HashMap<>();
+            im.put("name", ing.foodName);
+            im.put("amount", ing.amount);
+            ings.add(im);
+        }
+        m.put("ingredients", ings);
+
+        List<Map<String, Object>> steps = new ArrayList<>();
+        for (Recipe.Step st : r.steps) {
+            Map<String, Object> sm = new HashMap<>();
+            sm.put("title", st.title);
+            sm.put("minutes", st.minutes);
+            sm.put("description", st.description);
+            steps.add(sm);
+        }
+        m.put("steps", steps);
+
+        m.put("videoId", r.videoId);
+        m.put("videoTitle", r.videoTitle);
+        m.put("videoQuery", r.videoQuery);
+        m.put(R_CREATED_AT, FieldValue.serverTimestamp());
+        return m;
+    }
+
+    private static Recipe recipeFromDoc(DocumentSnapshot d) {
+        String name = d.getString("name");
+        if (name == null || name.trim().isEmpty()) { Log.w(TAG, "이름 없는 레시피 건너뜀: " + d.getId()); return null; }
+
+        Recipe r = new Recipe();
+        r.id = d.getId();
+        r.custom = true;
+        r.name = name;
+        String emoji = d.getString("emoji");
+        r.emoji = emoji == null || emoji.isEmpty() ? "🍽️" : emoji;
+        Long minutes = d.getLong("minutes");
+        r.minutes = minutes == null ? 20 : minutes.intValue();
+        Long servings = d.getLong("servings");
+        r.servings = servings == null ? 1 : Math.max(1, servings.intValue());
+        String difficulty = d.getString("difficulty");
+        r.difficulty = difficulty == null ? "보통" : difficulty;
+
+        Object ings = d.get("ingredients");
+        if (ings instanceof List) {
+            for (Object o : (List<?>) ings) {
+                if (!(o instanceof Map)) continue;
+                Map<?, ?> im = (Map<?, ?>) o;
+                String ingName = str(im.get("name"));
+                if (!ingName.isEmpty()) r.ingredients.add(new Recipe.Ingredient(ingName, str(im.get("amount"))));
+            }
+        }
+        Object steps = d.get("steps");
+        if (steps instanceof List) {
+            for (Object o : (List<?>) steps) {
+                if (!(o instanceof Map)) continue;
+                Map<?, ?> sm = (Map<?, ?>) o;
+                Object min = sm.get("minutes");
+                int stepMinutes = min instanceof Number ? ((Number) min).intValue() : 0;
+                r.steps.add(new Recipe.Step(str(sm.get("title")), stepMinutes, str(sm.get("description"))));
+            }
+        }
+
+        r.videoId = d.getString("videoId");
+        r.videoTitle = d.getString("videoTitle");
+        r.videoQuery = d.getString("videoQuery");
+        return r;
+    }
+
+    private static String str(Object o) {
+        return o == null ? "" : o.toString();
     }
 
     public boolean isRecipeAiAvailable() {
@@ -359,13 +630,8 @@ public class FoodRepository {
         substitutions.remove(recipeId);
     }
 
-    // ---------- 더미 데이터 (식품 더미는 제거됨) ----------
+    // ---------- 더미 데이터 (기본 레시피만. 식품·남은 요리 더미는 제거됨) ----------
     private void seed() {
-        LocalDate today = LocalDate.now();
-
-        leftovers.add(new Leftover(uid(), "토스카나식 마늘 치킨", "🍗", 2, today, today.plusDays(3)));
-        leftovers.add(new Leftover(uid(), "구운 브로콜리", "🥦", 1, today.minusDays(1), today.plusDays(2)));
-
         recipes.add(recipe("r1", "연어 우유 크림 파스타", "🍝", 25, 2, "보통",
                 new Recipe.Ingredient[]{ing("연어 필렛", "200g"), ing("우유", "200ml"), ing("파스타면", "100g"),
                         ing("마늘", "3쪽"), ing("파르메산 치즈", "20g")},
