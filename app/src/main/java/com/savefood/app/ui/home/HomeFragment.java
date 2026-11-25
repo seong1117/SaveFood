@@ -94,7 +94,7 @@ public class HomeFragment extends Fragment
         fabScan.setOnClickListener(v ->
                 ((MainActivity) requireActivity()).switchTab(R.id.nav_scan));
         view.findViewById(R.id.btn_bell).setOnClickListener(v ->
-                Toast.makeText(requireContext(), "TODO: 알림 센터", Toast.LENGTH_SHORT).show());
+                new NotificationHistorySheet().show(getChildFragmentManager(), "notification_history"));
 
         view.findViewById(R.id.btn_batch_delete).setOnClickListener(v -> deleteSelectedItems());
         view.findViewById(R.id.btn_batch_cancel).setOnClickListener(v -> exitSelectionMode());

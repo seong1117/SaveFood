@@ -82,17 +82,24 @@ public class DailyExpiryWorker extends Worker {
         // D-1 ~ D-3 별로 이름 모으기
         List<List<String>> byDDay = new ArrayList<>();
         for (int i = 0; i <= MAX_DDAY; i++) byDDay.add(new ArrayList<>());
+        List<String> justExpired = new ArrayList<>();   // 지난 알림 이후 새로 만료된 식품
         int count = 0;
         for (FoodItem f : foods) {
-            long d = f.getDDayAt(at);
-            if (d >= 1 && d <= MAX_DDAY) {
+            long remain = f.getRemainMinutesAt(at);
+            if (remain <= 0) {
+                // 최근 24시간 안에 만료된 것만 (이전에 이미 알린 식품은 제외)
+                if (remain > -24 * 60) { justExpired.add(f.name); count++; }
+                continue;
+            }
+            long d = remain / (24 * 60);
+            if (d <= MAX_DDAY) {
                 byDDay.get((int) d).add(f.name);
                 count++;
             }
         }
         if (count == 0) return Result.success();   // 임박 식품이 없으면 알림 안 보냄
 
-        notify(ctx, count, byDDay);
+        notify(ctx, count, justExpired, byDDay);
         return Result.success();
     }
 
@@ -119,12 +126,17 @@ public class DailyExpiryWorker extends Worker {
         return list;
     }
 
-    private void notify(Context ctx, int count, List<List<String>> byDDay) {
+    private void notify(Context ctx, int count, List<String> justExpired, List<List<String>> byDDay) {
         createChannel(ctx);
 
         NotificationCompat.InboxStyle style = new NotificationCompat.InboxStyle();
         List<String> lines = new ArrayList<>();
-        for (int d = 1; d <= MAX_DDAY; d++) {
+        if (!justExpired.isEmpty()) {
+            String line = "유통기한 지남 · " + String.join(", ", justExpired);
+            lines.add(line);
+            style.addLine(line);
+        }
+        for (int d = 0; d <= MAX_DDAY; d++) {
             if (byDDay.get(d).isEmpty()) continue;
             String line = "D-" + d + " · " + String.join(", ", byDDay.get(d));
             lines.add(line);
@@ -138,7 +150,7 @@ public class DailyExpiryWorker extends Worker {
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                .setContentTitle("유통기한 임박 식품 " + count + "개")
+                .setContentTitle("유통기한 알림 " + count + "개")
                 .setContentText(String.join(" / ", lines))
                 .setStyle(style)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -150,6 +162,7 @@ public class DailyExpiryWorker extends Worker {
         } catch (SecurityException ignored) {
             // 알림 권한이 중간에 꺼진 경우
         }
+        NotificationHistory.saveBlocking("유통기한 알림 " + count + "개", lines);
     }
 
     /** 중요도 HIGH 채널이어야 화면 위에 팝업으로 뜸 */
