@@ -45,6 +45,11 @@ public class FoodItem {
         return Duration.between(LocalDateTime.now(), getExpiryDateTime()).toMinutes();
     }
 
+    /** 특정 시각 기준 만료까지 남은 시간(분). 지났으면 0 이하 */
+    public long getRemainMinutesAt(LocalDateTime time) {
+        return Duration.between(time, getExpiryDateTime()).toMinutes();
+    }
+
     /** 남은 시간 ÷ 24시간 (내림). 24시간 미만이면 0, 만료 후엔 음수 */
     public long getDDay() {
         return Math.floorDiv(getRemainMinutes(), 24L * 60);
