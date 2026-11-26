@@ -91,7 +91,7 @@ public class AuthActionActivity extends AppCompatActivity {
                     btnSubmit.setVisibility(View.VISIBLE);
                     if (task.isSuccessful()) {
                         tvTitle.setText("🎉 이메일 인증 완료!");
-                        tvDesc.setText("이메일 인증이 성공적으로 완료되었습니다. 이제 세이프 푸드를 이용하실 수 있어요!");
+                        tvDesc.setText("이메일 인증이 성공적으로 완료되었습니다. 이제 세이브 푸드를 이용하실 수 있어요!");
                         btnSubmit.setText("로그인하러 가기");
                         btnSubmit.setOnClickListener(v -> AuthHelper.openLogin(this));
                     } else {

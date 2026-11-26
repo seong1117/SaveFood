@@ -52,7 +52,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="세이프 푸드와 함께\n냉장고를 남김없이 관리해요"
+                android:text="세이브 푸드와 함께\n냉장고를 남김없이 관리해요"
                 android:textColor="@color/text_primary"
                 android:textSize="22sp"
                 android:textStyle="bold" />
