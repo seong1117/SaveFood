@@ -1,6 +1,5 @@
 package com.savefood.app.auth;
 
-import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Toast;
@@ -18,11 +17,9 @@ import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.UserProfileChangeRequest;
 import com.savefood.app.R;
 import com.savefood.app.data.UserRepository;
-import com.savefood.app.ui.onboarding.OnboardingActivity;
 
 /**
- * 회원가입: 닉네임·이메일·비밀번호 입력 → 계정 생성 → 닉네임 저장 → 인증 메일 발송 → users/{uid} 문서 생성
- * (이메일 인증을 하지 않아도 앱 사용은 가능. 강제하려면 로그인 후 isEmailVerified() 검사를 추가하세요.)
+ * 회원가입: 닉네임·이메일·비밀번호 입력 → 계정 생성 → 닉네임 저장 → 인증 메일 발송 → users/{uid} 문서 생성 → 로그아웃 후 이메일 인증 안내
  */
 public class SignUpActivity extends AppCompatActivity {
 
@@ -105,20 +102,13 @@ public class SignUpActivity extends AppCompatActivity {
                 .setDisplayName(nickname)
                 .build();
         user.updateProfile(request).addOnCompleteListener(t -> {
-            user.sendEmailVerification();                       // 인증 메일 (실패해도 가입은 유지)
+            user.sendEmailVerification();                       // 인증 메일 발송
             UserRepository.get().saveNewUser(user, nickname);   // users/{uid} 프로필 문서
+            FirebaseAuth.getInstance().signOut();               // 인증 전까지 로그인 상태 유지 안 함
             setLoading(false);
-            Toast.makeText(this, "가입 완료! 인증 메일을 보냈어요", Toast.LENGTH_LONG).show();
-            openOnboarding();
+            Toast.makeText(this, "가입 완료! 인증 메일을 보냈어요. 이메일 인증 후 로그인해 주세요.", Toast.LENGTH_LONG).show();
+            finish();                                           // 로그인 화면으로 복귀
         });
-    }
-
-    /** 가입 직후 한 번: 앱 소개 + 자주 먹는 식품·요리 유형 고르기. 끝나면 메인으로 간다. */
-    private void openOnboarding() {
-        Intent intent = new Intent(this, OnboardingActivity.class);
-        intent.putExtra(OnboardingActivity.EXTRA_FROM_SIGNUP, true);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        startActivity(intent);
     }
 
     private void setLoading(boolean loading) {

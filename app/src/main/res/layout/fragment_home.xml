@@ -159,14 +159,19 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_batch_cancel"
-                style="?attr/materialButtonOutlinedStyle"
+                style="@style/Widget.SaveFood.Button"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
+                android:backgroundTint="@color/bg_gray"
+                android:elevation="0dp"
+                android:stateListAnimator="@null"
                 android:minHeight="36dp"
                 android:paddingHorizontal="12dp"
                 android:text="취소"
-                android:textSize="13sp" />
+                android:textColor="@color/text_primary"
+                android:textSize="13sp"
+                app:elevation="0dp" />
         </LinearLayout>
 
         <LinearLayout

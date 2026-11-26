@@ -3,6 +3,7 @@ package com.savefood.app.ui.recipe;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.CheckBox;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -14,23 +15,34 @@ import com.savefood.app.R;
 import com.savefood.app.model.Recipe;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class RecipeAdapter extends RecyclerView.Adapter<RecipeAdapter.VH> {
 
-    public interface OnRecipeClick {
+    public interface OnRecipeListener {
         void onClick(Recipe recipe);
+        void onLongClick(Recipe recipe);
     }
 
     private List<Recipe> items = new ArrayList<>();
-    private final OnRecipeClick listener;
+    private final OnRecipeListener listener;
+    private boolean isSelectionMode = false;
+    private Set<String> selectedIds = new HashSet<>();
 
-    public RecipeAdapter(OnRecipeClick listener) {
+    public RecipeAdapter(OnRecipeListener listener) {
         this.listener = listener;
     }
 
     public void submit(List<Recipe> list) {
         items = new ArrayList<>(list);
+        notifyDataSetChanged();
+    }
+
+    public void setSelectionState(boolean selectionMode, Set<String> selectedIds) {
+        this.isSelectionMode = selectionMode;
+        this.selectedIds = new HashSet<>(selectedIds);
         notifyDataSetChanged();
     }
 
@@ -59,7 +71,22 @@ public class RecipeAdapter extends RecyclerView.Adapter<RecipeAdapter.VH> {
             chip.setTextColor(h.itemView.getContext().getColor(R.color.red));
             h.chips.addView(chip);
         }
+
+        boolean selected = selectedIds.contains(r.id);
+        if (isSelectionMode) {
+            h.checkbox.setVisibility(View.VISIBLE);
+            h.checkbox.setChecked(selected);
+            h.itemView.setAlpha(selected ? 1.0f : 0.7f);
+        } else {
+            h.checkbox.setVisibility(View.GONE);
+            h.itemView.setAlpha(1.0f);
+        }
+
         h.itemView.setOnClickListener(v -> listener.onClick(r));
+        h.itemView.setOnLongClickListener(v -> {
+            listener.onLongClick(r);
+            return true;
+        });
     }
 
     @Override
@@ -70,6 +97,7 @@ public class RecipeAdapter extends RecyclerView.Adapter<RecipeAdapter.VH> {
     static class VH extends RecyclerView.ViewHolder {
         final TextView emoji, name, have, meta;
         final ChipGroup chips;
+        final CheckBox checkbox;
 
         VH(@NonNull View v) {
             super(v);
@@ -78,6 +106,7 @@ public class RecipeAdapter extends RecyclerView.Adapter<RecipeAdapter.VH> {
             have = v.findViewById(R.id.tv_have);
             meta = v.findViewById(R.id.tv_meta);
             chips = v.findViewById(R.id.chips_used);
+            checkbox = v.findViewById(R.id.checkbox);
         }
     }
 }
