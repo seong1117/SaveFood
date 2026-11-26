@@ -18,7 +18,7 @@ import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 
 import com.google.android.gms.tasks.Tasks;
-import com.google.firebase.auth.FirebaseAuth;
+import com.savefood.app.auth.AuthHelper;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.CollectionReference;
 import com.google.firebase.firestore.DocumentSnapshot;
@@ -69,7 +69,7 @@ public class DailyExpiryWorker extends Worker {
             return Result.success();
         }
 
-        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        FirebaseUser user = AuthHelper.currentUser();   // Firebase 미설정이면 null
         if (user == null) return Result.success();   // 로그아웃 상태면 보내지 않음
 
         // 예약된 시각 기준으로 D-Day 계산 (실행이 몇 분 늦어져도 D-Day 가 바뀌지 않게)

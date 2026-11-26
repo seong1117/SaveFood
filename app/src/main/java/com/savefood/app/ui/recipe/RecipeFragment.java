@@ -68,6 +68,21 @@ public class RecipeFragment extends Fragment {
         });
     }
 
+    // Firestore 에서 레시피·식품이 늦게 도착하거나 AI 추천 레시피가 저장되면 다시 그림
+    private final Runnable onRepoChanged = this::refresh;
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        FoodRepository.get().addOnChangeListener(onRepoChanged);
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        FoodRepository.get().removeOnChangeListener(onRepoChanged);
+    }
+
     // Refresh after scan / 스캔 후 돌아오면 갱신
     @Override
     public void onResume() {
@@ -77,6 +92,7 @@ public class RecipeFragment extends Fragment {
 
     // Recalculate and show list / 다시 계산해서 목록 표시
     private void refresh() {
+        if (adapter == null || getView() == null) return;
         FoodRepository repo = FoodRepository.get();
         List<Recipe> list = RecipeRecommender.recommend(repo.getRecipes(), repo.getFoods(), sort);
         tvCount.setText("맞춤 추천 " + list.size() + "개");

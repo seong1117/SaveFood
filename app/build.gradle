@@ -20,6 +20,8 @@ android {
 
         // 레시피 AI 채우기(Groq). 키가 없으면 AI 버튼이 숨겨짐
         buildConfigField "String", "GROQ_API_KEY", "\"${localProps.getProperty('GROQ_API_KEY', '')}\""
+        // 레시피 유튜브 영상 검색(YouTube Data API v3). 키가 없으면 유튜브 검색 링크만 보여 줌
+        buildConfigField "String", "YOUTUBE_API_KEY", "\"${localProps.getProperty('YOUTUBE_API_KEY', '')}\""
     }
 
     buildTypes {
