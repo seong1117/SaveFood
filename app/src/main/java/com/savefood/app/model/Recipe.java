@@ -16,6 +16,32 @@ public class Recipe {
     public List<Ingredient> ingredients = new ArrayList<>();
     public List<Step> steps = new ArrayList<>();
 
+    // 유튜브 영상 (videoId 가 있으면 앱 안에서 재생, 없으면 검색 링크)
+    public String videoId;
+    public String videoTitle;
+    public String videoQuery;
+
+    public boolean hasVideo() {
+        return videoId != null && !videoId.isEmpty();
+    }
+
+    /** 검색어가 없으면 "요리 이름 + 레시피" */
+    public String searchQuery() {
+        if (videoQuery != null && !videoQuery.trim().isEmpty()) return videoQuery.trim();
+        return (name == null ? "" : name.trim()) + " 레시피";
+    }
+
+    /** 영상이 있으면 영상 주소, 없으면 유튜브 검색 결과 주소 */
+    public String videoUrl() {
+        if (hasVideo()) return "https://www.youtube.com/watch?v=" + videoId;
+        try {
+            return "https://www.youtube.com/results?search_query="
+                    + java.net.URLEncoder.encode(searchQuery(), "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            return "https://www.youtube.com";
+        }
+    }
+
     public static class Ingredient {
         public String foodName;   // 푸드 이름 매칭
         public String amount;

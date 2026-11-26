@@ -20,6 +20,21 @@ public final class AuthHelper {
         return !FirebaseApp.getApps(context).isEmpty();
     }
 
+    /** Context 없이 확인 (저장소·Worker 등에서 사용) */
+    public static boolean isFirebaseReady() {
+        try {
+            FirebaseApp.getInstance();
+            return true;
+        } catch (IllegalStateException e) {
+            return false;   // google-services.json 없음
+        }
+    }
+
+    /** Context 없이 현재 사용자 (게스트이거나 Firebase 미설정이면 null) */
+    public static FirebaseUser currentUser() {
+        return isFirebaseReady() ? FirebaseAuth.getInstance().getCurrentUser() : null;
+    }
+
     /** 로그인된 사용자 (게스트이거나 Firebase 미설정이면 null) */
     public static FirebaseUser currentUser(Context context) {
         return isFirebaseReady(context) ? FirebaseAuth.getInstance().getCurrentUser() : null;

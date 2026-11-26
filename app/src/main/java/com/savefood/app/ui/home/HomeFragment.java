@@ -380,7 +380,8 @@ public class HomeFragment extends Fragment
     public void onLeftoverRemainChanged(String leftoverId, int percent) {
         Leftover leftover = repo.getLeftover(leftoverId);
         if (leftover == null) return;
-        leftover.remainPercent = percent;   // TODO(팀원): 남은 요리를 Firestore 로 옮길 때 remainPercent 도 저장
+        leftover.remainPercent = percent;
+        repo.updateLeftover(leftover);   // 화면 갱신 + Firestore 저장
         refresh();
         Toast.makeText(requireContext(), "남은 양을 " + percent + "%로 바꿨어요", Toast.LENGTH_SHORT).show();
     }

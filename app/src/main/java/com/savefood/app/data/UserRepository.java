@@ -25,7 +25,7 @@ import java.util.Map;
  * 사용자 프로필(users/{uid}) 저장소.
  *
  * 구조:  users/{uid}  { email, nickname, createdAt, termsAgreedAt, updatedAt }
- *        users/{uid}/foods/{id}, users/{uid}/leftovers/{id}   ← 식품 데이터(추가 예정)
+ *        users/{uid}/foods/{id}, users/{uid}/leftovers/{id}, users/{uid}/recipes/{id}
  *
  * 회원 탈퇴 시 하위 컬렉션까지 지우므로, 하위 컬렉션을 새로 만들면
  * {@link #deleteUserData} 의 목록에도 추가해야 한다.
@@ -33,7 +33,7 @@ import java.util.Map;
 public class UserRepository {
 
     private static final String TAG = "UserRepository";
-    private static final String[] SUB_COLLECTIONS = {"foods", "leftovers"};
+    private static final String[] SUB_COLLECTIONS = {"foods", "leftovers", "recipes"};
 
     public interface Callback {
         /** error 가 null 이면 성공 */

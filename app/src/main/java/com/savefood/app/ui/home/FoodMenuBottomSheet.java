@@ -98,7 +98,7 @@ public class FoodMenuBottomSheet extends BottomSheetDialogFragment {
             if (ids.isEmpty()) return;
             int checked = ids.get(0);
             food.status = checked == R.id.chip_warn ? "주의" : checked == R.id.chip_bad ? "상함" : "양호";
-            // TODO(팀원): 상태 변경을 Firestore 에 저장
+            FoodRepository.get().updateFood(food);   // 화면 갱신 + Firestore 저장
         });
 
         // 액션
