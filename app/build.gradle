@@ -24,8 +24,26 @@ android {
         buildConfigField "String", "YOUTUBE_API_KEY", "\"${localProps.getProperty('YOUTUBE_API_KEY', '')}\""
     }
 
+    // 릴리스 서명: 키 파일과 비밀번호는 local.properties 에만 둔다 (없으면 서명 없이 빌드)
+    signingConfigs {
+        release {
+            if (localProps.getProperty('RELEASE_STORE_FILE')) {
+                storeFile file(localProps.getProperty('RELEASE_STORE_FILE'))
+                storePassword localProps.getProperty('RELEASE_STORE_PASSWORD')
+                keyAlias localProps.getProperty('RELEASE_KEY_ALIAS')
+                keyPassword localProps.getProperty('RELEASE_KEY_PASSWORD')
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (localProps.getProperty('RELEASE_STORE_FILE')) signingConfig signingConfigs.release
+            // 배포 APK 는 누구나 풀어 볼 수 있으므로 API 키를 넣지 않는다 (-PshipKeys 로 빌드하면 넣음)
+            if (!project.hasProperty('shipKeys')) {
+                buildConfigField "String", "GROQ_API_KEY", "\"\""
+                buildConfigField "String", "YOUTUBE_API_KEY", "\"\""
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

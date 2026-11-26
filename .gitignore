@@ -13,3 +13,6 @@
 *.jks
 *.keystore
 app/google-services.json
+
+# 스토어 배포 자료(아이콘·그래픽·APK)
+store/
