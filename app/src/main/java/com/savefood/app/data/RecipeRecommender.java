@@ -51,22 +51,47 @@ public class RecipeRecommender {
         recipe.score -= missingCount * 5;   // Minus for missing items / 부족 재료 감점
     }
 
+    /** 보유 중인 재료 중 가장 빠른 유통기한(D-Day)을 구한다. 없으면 Long.MAX_VALUE */
+    private static long minOwnedDDay(Recipe recipe, List<FoodItem> foods) {
+        long minDDay = Long.MAX_VALUE;
+        for (Recipe.Ingredient ing : recipe.ingredients) {
+            if (!ing.have) continue;
+            FoodItem food = findMatch(ing.foodName, foods);
+            if (food != null) {
+                minDDay = Math.min(minDDay, food.getDDay());
+            }
+        }
+        return minDDay;
+    }
+
     // Score and sort recipes / 점수 계산 후 정렬
     public static List<Recipe> recommend(List<Recipe> recipes, List<FoodItem> foods, Sort sort) {
         for (Recipe recipe : recipes) evaluate(recipe, foods);
         List<Recipe> result = new ArrayList<>(recipes);
+
         switch (sort) {
             case QUICK:
-                result.removeIf(recipe -> recipe.minutes > 30);   // 30 min or less / 30분 이하만
-                result.sort((first, second) -> Integer.compare(second.score, first.score));
+                // 2. 빠른 조리 우선: 조리 시간 짧은 순 (minutes 오름차순), 동률이면 보유 재료 많은 순
+                result.sort(Comparator
+                        .comparingInt((Recipe r) -> r.minutes)
+                        .thenComparingInt(r -> -r.haveCount())
+                        .thenComparing(r -> -r.score));
                 break;
             case LEAST_MISSING:
+                // 3. 부족 재료 적은 순: 보유하지 않은 재료가 적은 순 (totalCount - haveCount 오름차순), 동률이면 조리시간 짧은 순
                 result.sort(Comparator
-                        .comparingInt((Recipe recipe) -> recipe.totalCount() - recipe.haveCount())
-                        .thenComparing(recipe -> -recipe.score));
+                        .comparingInt((Recipe r) -> r.totalCount() - r.haveCount())
+                        .thenComparingInt(r -> r.minutes)
+                        .thenComparing(r -> -r.score));
                 break;
+            case URGENT_FIRST:
             default:
-                result.sort((first, second) -> Integer.compare(second.score, first.score));
+                // 1. 임박 재료 우선: 보유하고 있는 재료 중 유통기한이 가장 빠른 레시피 순 (minOwnedDDay 오름차순), 동률이면 부족 재료 적은 순 / 조리시간 짧은 순
+                result.sort(Comparator
+                        .comparingLong((Recipe r) -> minOwnedDDay(r, foods))
+                        .thenComparingInt(r -> r.totalCount() - r.haveCount())
+                        .thenComparingInt(r -> r.minutes));
+                break;
         }
         return result;
     }

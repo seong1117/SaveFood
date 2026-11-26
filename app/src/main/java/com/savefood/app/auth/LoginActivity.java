@@ -4,7 +4,6 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.Nullable;
@@ -14,7 +13,10 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
 import com.savefood.app.R;
+import com.savefood.app.data.UserPrefs;
+import com.savefood.app.ui.onboarding.OnboardingActivity;
 import com.savefood.app.util.Dialogs;
 
 /** 로그인 화면 (앱 시작 화면). 회원가입은 SignUpActivity, 비밀번호 찾기는 다이얼로그로 처리. */
@@ -36,28 +38,33 @@ public class LoginActivity extends AppCompatActivity {
         btnLogin = findViewById(R.id.btn_login);
         btnSignUp = findViewById(R.id.btn_signup);
         progress = findViewById(R.id.progress);
-        TextView tvNotice = findViewById(R.id.tv_notice);
-
-        if (!AuthHelper.isFirebaseReady(this)) {
-            tvNotice.setVisibility(View.VISIBLE);
-        }
 
         btnLogin.setOnClickListener(v -> login());
         btnSignUp.setOnClickListener(v -> startActivity(new Intent(this, SignUpActivity.class)));
         findViewById(R.id.tv_reset).setOnClickListener(v -> showResetDialog());
-        findViewById(R.id.tv_guest).setOnClickListener(v -> AuthHelper.openMain(this));
     }
 
     @Override
     protected void onStart() {
         super.onStart();
-        // 이미 로그인한 상태면 바로 메인으로
-        if (AuthHelper.currentUser(this) != null) AuthHelper.openMain(this);
+        // 이미 로그인한 상태이고 이메일 인증도 되었으면 메인(또는 온보딩)으로
+        FirebaseUser user = AuthHelper.currentUser(this);
+        if (user != null) {
+            if (user.isEmailVerified()) {
+                if (!UserPrefs.get(this).isOnboarded()) {
+                    openOnboarding();
+                } else {
+                    AuthHelper.openMain(this);
+                }
+            } else {
+                FirebaseAuth.getInstance().signOut();
+            }
+        }
     }
 
     private boolean checkFirebase() {
         if (AuthHelper.isFirebaseReady(this)) return true;
-        Toast.makeText(this, "Firebase 설정(google-services.json)이 필요해요. 지금은 '둘러보기'를 이용하세요.",
+        Toast.makeText(this, "Firebase 설정(google-services.json)이 필요해요.",
                 Toast.LENGTH_LONG).show();
         return false;
     }
@@ -86,11 +93,28 @@ public class LoginActivity extends AppCompatActivity {
                 .addOnCompleteListener(task -> {
                     setLoading(false);
                     if (task.isSuccessful()) {
-                        AuthHelper.openMain(this);
+                        FirebaseUser user = task.getResult().getUser();
+                        if (user != null && !user.isEmailVerified()) {
+                            Toast.makeText(this, "이메일 인증이 완료되지 않았어요. 메일함을 확인해 주세요.", Toast.LENGTH_LONG).show();
+                            FirebaseAuth.getInstance().signOut();
+                        } else {
+                            if (user != null && !UserPrefs.get(this).isOnboarded()) {
+                                openOnboarding();
+                            } else {
+                                AuthHelper.openMain(this);
+                            }
+                        }
                     } else {
                         Toast.makeText(this, AuthErrors.message(task.getException()), Toast.LENGTH_LONG).show();
                     }
                 });
+    }
+
+    private void openOnboarding() {
+        Intent intent = new Intent(this, OnboardingActivity.class);
+        intent.putExtra(OnboardingActivity.EXTRA_FROM_SIGNUP, true);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(intent);
     }
 
     /** 비밀번호 찾기: 이메일 입력 → 재설정 메일 발송 */
@@ -105,7 +129,6 @@ public class LoginActivity extends AppCompatActivity {
                     FirebaseAuth.getInstance().sendPasswordResetEmail(email)
                             .addOnCompleteListener(task -> Toast.makeText(this,
                                     task.isSuccessful()
-                                            // 계정 존재 여부는 보안상 알려주지 않는다 (이메일 열거 보호)
                                             ? "가입된 이메일이라면 재설정 메일을 보냈어요. 스팸함도 확인해 보세요."
                                             : AuthErrors.message(task.getException()),
                                     Toast.LENGTH_LONG).show());
