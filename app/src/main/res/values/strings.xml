@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">세이브 푸드</string>
+    <!-- 개인정보 처리방침 문의처 -->
+    <string name="privacy_contact">joon0112@kookmin.ac.kr</string>
 </resources>
