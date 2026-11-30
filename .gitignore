@@ -13,3 +13,5 @@
 *.jks
 *.keystore
 app/google-services.json
+auth-pages/node_modules/
+auth-pages/.firebase/

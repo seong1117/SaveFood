@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.savefood.app",
+      "sha256_cert_fingerprints": [
+        "9B:56:C5:4E:15:1D:AF:CB:8F:05:27:A7:2A:BB:3B:30:B7:D2:C0:6E:D5:6D:18:15:C9:E1:A1:9C:31:54:24:D0"
+      ]
+    }
+  }
+]

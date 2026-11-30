@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/scroll_login"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true">
@@ -64,6 +65,46 @@
                 android:inputType="textPassword" />
         </com.google.android.material.textfield.TextInputLayout>
 
+        <!-- 인증 전이라 로그인이 막혔을 때(또는 「인증 메일을 못 받으셨나요?」를 눌렀을 때) 나오는 안내 -->
+        <LinearLayout
+            android:id="@+id/layout_verify_notice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_urgent"
+            android:orientation="vertical"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="✉ 이메일 인증이 필요해요"
+                android:textColor="@color/red"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                style="@style/SaveFood.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:lineSpacingExtra="2dp"
+                android:text="가입할 때 입력한 이메일의 메일함(스팸함 포함)을 확인해 주세요. 메일이 없거나 링크가 만료됐다면, 위에 이메일과 비밀번호를 입력한 뒤 아래 버튼으로 다시 받을 수 있어요." />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_resend_verify"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                android:text="인증 메일 다시 보내기"
+                android:textColor="@color/green_dark"
+                app:backgroundTint="@color/white"
+                app:cornerRadius="14dp"
+                app:strokeColor="@color/green" />
+        </LinearLayout>
+
         <com.google.android.material.progressindicator.LinearProgressIndicator
             android:id="@+id/progress"
             android:layout_width="match_parent"
@@ -99,5 +140,13 @@
             android:layout_marginTop="20dp"
             android:padding="8dp"
             android:text="비밀번호를 잊으셨나요?" />
+
+        <TextView
+            android:id="@+id/tv_resend_hint"
+            style="@style/SaveFood.Caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:padding="8dp"
+            android:text="인증 메일을 못 받으셨나요?" />
     </LinearLayout>
 </ScrollView>

@@ -103,6 +103,7 @@ public class SignUpActivity extends AppCompatActivity {
                 .build();
         user.updateProfile(request).addOnCompleteListener(t -> {
             user.sendEmailVerification();                       // 인증 메일 발송
+            ResendCooldown.markSent();                          // 로그인 화면의 재발송 버튼이 바로 눌리지 않게 대기 시작
             UserRepository.get().saveNewUser(user, nickname);   // users/{uid} 프로필 문서
             FirebaseAuth.getInstance().signOut();               // 인증 전까지 로그인 상태 유지 안 함
             setLoading(false);
