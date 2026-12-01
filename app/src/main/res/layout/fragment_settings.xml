@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:fillViewport="true">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
     android:orientation="vertical"
     android:padding="20dp">
 
@@ -115,6 +120,34 @@
     </LinearLayout>
 
     <TextView
+        android:id="@+id/btn_terms"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="12dp"
+        android:gravity="center_vertical"
+        android:text="서비스 이용약관"
+        android:textColor="@color/text_primary"
+        android:textSize="15sp" />
+
+    <TextView
+        android:id="@+id/btn_privacy"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:gravity="center_vertical"
+        android:text="개인정보 처리방침"
+        android:textColor="@color/text_primary"
+        android:textSize="15sp" />
+
+    <TextView
+        android:id="@+id/btn_permissions"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:gravity="center_vertical"
+        android:text="앱 접근권한 안내"
+        android:textColor="@color/text_primary"
+        android:textSize="15sp" />
+
+    <TextView
         android:id="@+id/tv_version"
         style="@style/SaveFood.Caption"
         android:layout_width="match_parent"
@@ -122,3 +155,4 @@
         android:layout_marginTop="24dp"
         android:gravity="center" />
 </LinearLayout>
+</ScrollView>

@@ -15,3 +15,6 @@
 app/google-services.json
 auth-pages/node_modules/
 auth-pages/.firebase/
+
+# 스토어 배포 자료(아이콘·그래픽·APK)
+store/

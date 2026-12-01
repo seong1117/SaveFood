@@ -12,6 +12,7 @@ import com.savefood.app.ui.home.HomeFragment;
 import com.savefood.app.ui.recipe.RecipeFragment;
 import com.savefood.app.ui.scan.ScanFragment;
 import com.savefood.app.ui.settings.SettingsFragment;
+import com.savefood.app.util.PermissionNotice;
 
 /** 하단 탭(홈/스캔/레시피/설정)을 가진 메인 화면. */
 public class MainActivity extends AppCompatActivity {
@@ -26,12 +27,9 @@ public class MainActivity extends AppCompatActivity {
         // 매일 유통기한 요약 알림 예약
         DailyExpiryScheduler.scheduleNext(this);
 
-        // Android 13 이상: 알림 권한 요청 (처음 한 번 팝업)
-        if (android.os.Build.VERSION.SDK_INT >= 33 &&
-                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-                        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 100);
-        }
+        // 접근권한 안내를 먼저 보여 준 뒤 알림 권한을 묻는다 (카메라는 스캔 화면에서 묻는다)
+        PermissionNotice.showIfNeeded(this, this::requestNotificationPermission);
+
         bottomNav = findViewById(R.id.bottom_nav);
         bottomNav.setOnItemSelectedListener(item -> {
             int id = item.getItemId();
@@ -49,6 +47,15 @@ public class MainActivity extends AppCompatActivity {
 
         if (savedInstanceState == null) {
             bottomNav.setSelectedItemId(R.id.nav_home);
+        }
+    }
+
+    /** Android 13 이상: 알림 권한 요청 */
+    private void requestNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 100);
         }
     }
 
