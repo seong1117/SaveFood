@@ -1,0 +1,9 @@
+{
+  "name": "savefood-auth-pages",
+  "private": true,
+  "type": "module",
+  "description": "세이프 푸드 이메일 인증 / 비밀번호 재설정 페이지 (Firebase Hosting)",
+  "scripts": {
+    "test": "node --test"
+  }
+}

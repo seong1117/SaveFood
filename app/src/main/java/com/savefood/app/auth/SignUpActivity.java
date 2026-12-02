@@ -25,7 +25,7 @@ public class SignUpActivity extends AppCompatActivity {
 
     private TextInputLayout tilNickname, tilEmail, tilPassword, tilConfirm;
     private TextInputEditText etNickname, etEmail, etPassword, etConfirm;
-    private MaterialCheckBox cbTerms;
+    private MaterialCheckBox cbAll, cbTerms, cbPrivacy;
     private MaterialButton btnSignUp;
     private LinearProgressIndicator progress;
 
@@ -42,12 +42,35 @@ public class SignUpActivity extends AppCompatActivity {
         etEmail = findViewById(R.id.et_email);
         etPassword = findViewById(R.id.et_password);
         etConfirm = findViewById(R.id.et_confirm);
+        cbAll = findViewById(R.id.cb_all);
         cbTerms = findViewById(R.id.cb_terms);
+        cbPrivacy = findViewById(R.id.cb_privacy);
         btnSignUp = findViewById(R.id.btn_signup);
         progress = findViewById(R.id.progress);
 
         findViewById(R.id.btn_back).setOnClickListener(v -> finish());
         btnSignUp.setOnClickListener(v -> submit());
+        setupAgreements();
+    }
+
+    /** 전체 동의 ↔ 항목별 동의 연동, 전문 보기 */
+    private void setupAgreements() {
+        cbAll.setOnClickListener(v -> {
+            boolean checked = cbAll.isChecked();
+            cbTerms.setChecked(checked);
+            cbPrivacy.setChecked(checked);
+        });
+        cbTerms.setOnCheckedChangeListener((b, c) -> syncAll());
+        cbPrivacy.setOnCheckedChangeListener((b, c) -> syncAll());
+
+        findViewById(R.id.btn_view_terms).setOnClickListener(v ->
+                TermsDialog.showService(this, () -> cbTerms.setChecked(true)));
+        findViewById(R.id.btn_view_privacy).setOnClickListener(v ->
+                TermsDialog.showPrivacy(this, () -> cbPrivacy.setChecked(true)));
+    }
+
+    private void syncAll() {
+        cbAll.setChecked(cbTerms.isChecked() && cbPrivacy.isChecked());
     }
 
     private String text(TextInputEditText et, boolean trim) {
@@ -74,8 +97,8 @@ public class SignUpActivity extends AppCompatActivity {
         error = AuthValidator.password(password);
         if (error != null) { tilPassword.setError(error); ok = false; }
         if (!password.equals(confirm)) { tilConfirm.setError("비밀번호가 일치하지 않아요"); ok = false; }
-        if (!cbTerms.isChecked()) {
-            Toast.makeText(this, "약관에 동의해 주세요", Toast.LENGTH_SHORT).show();
+        if (!cbTerms.isChecked() || !cbPrivacy.isChecked()) {
+            Toast.makeText(this, "필수 약관에 모두 동의해 주세요", Toast.LENGTH_SHORT).show();
             ok = false;
         }
         if (!ok) return;
@@ -103,6 +126,7 @@ public class SignUpActivity extends AppCompatActivity {
                 .build();
         user.updateProfile(request).addOnCompleteListener(t -> {
             user.sendEmailVerification();                       // 인증 메일 발송
+            ResendCooldown.markSent();                          // 로그인 화면의 재발송 버튼이 바로 눌리지 않게 대기 시작
             UserRepository.get().saveNewUser(user, nickname);   // users/{uid} 프로필 문서
             FirebaseAuth.getInstance().signOut();               // 인증 전까지 로그인 상태 유지 안 함
             setLoading(false);

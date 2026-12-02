@@ -30,13 +30,17 @@
             android:name=".auth.AuthActionActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
+            <!-- 이메일 인증·비밀번호 재설정 링크를 앱에서 받는다.
+                 host 는 Firebase 프로젝트 ID(google-services.json 의 project_id) + .firebaseapp.com 이어야 하고,
+                 autoVerify 가 통과하려면 https://<host>/.well-known/assetlinks.json 에 이 앱의 서명 지문이 있어야 한다.
+                 (auth-pages/tools/make-assetlinks.sh 로 만들어 Hosting 에 배포) -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="https"
-                    android:host="savefood-app.firebaseapp.com"
+                    android:host="savefood-d76de.firebaseapp.com"
                     android:pathPrefix="/__/auth/action" />
             </intent-filter>
         </activity>

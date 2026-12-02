@@ -19,8 +19,10 @@ import com.savefood.app.notification.NotificationSettings;
 import com.google.firebase.auth.FirebaseUser;
 import com.savefood.app.BuildConfig;
 import com.savefood.app.R;
+import com.savefood.app.auth.TermsDialog;
 import com.savefood.app.auth.AuthHelper;
 import com.savefood.app.ui.onboarding.OnboardingActivity;
+import com.savefood.app.util.PermissionNotice;
 
 /** 설정: 계정 요약 + 계정 관리 화면 진입. */
 public class SettingsFragment extends Fragment {
@@ -73,6 +75,13 @@ public class SettingsFragment extends Fragment {
             });
             picker.show(getChildFragmentManager(), "notify_time");
         });
+
+        view.findViewById(R.id.btn_terms).setOnClickListener(v ->
+                TermsDialog.showService(requireContext(), null));
+        view.findViewById(R.id.btn_privacy).setOnClickListener(v ->
+                TermsDialog.showPrivacy(requireContext(), null));
+        view.findViewById(R.id.btn_permissions).setOnClickListener(v ->
+                PermissionNotice.show(requireContext()));
     }
 
     @Override
