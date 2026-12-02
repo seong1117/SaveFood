@@ -72,6 +72,8 @@ dependencies {
 
     // 단위 테스트 (영수증 파서 등)
     testImplementation 'junit:junit:4.13.2'
+    // 단위 테스트에서 실제 org.json 사용 (안드로이드 스텁은 JVM 테스트에서 동작하지 않음; ScanAiClient 응답 검사)
+    testImplementation 'org.json:json:20240303'
 }
 
 // google-services.json 이 있을 때만 Firebase 플러그인 적용

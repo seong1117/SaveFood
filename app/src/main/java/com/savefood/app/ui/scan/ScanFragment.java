@@ -52,6 +52,7 @@ import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions;
 import com.savefood.app.MainActivity;
 import com.savefood.app.R;
 import com.savefood.app.data.FoodRepository;
+import com.savefood.app.data.GroqChat;
 import com.savefood.app.data.UserPrefs;
 import com.savefood.app.model.FoodItem;
 import com.savefood.app.util.FoodIcons;
@@ -74,6 +75,8 @@ import java.util.UUID;
  *           이름과 날짜는 포장의 다른 면에 있기 쉬워서 따로 찍는다. ②는 건너뛰고 직접 입력할 수 있다
  *  - 처음 들어오면 사용 가이드(ScanGuide)를 보여 준다("다시 보지 않기" 전까지)
  *  - 카메라 촬영 또는 "사진" 버튼(갤러리)으로 입력. 결과는 모두 "추정"이며 사용자가 확인한다
+ *  - 가격표·포장지 이름·영수증은 기계 파서 결과를 먼저 보여 주고, Groq AI(ScanAiClient)가
+ *    OCR 원문의 잡음·오타를 정리한 결과로 바꿔 채운다(키가 없거나 실패하면 기계 결과 그대로)
  *  - 카메라 세부 사항은 CameraController 가 맡는다
  */
 public class ScanFragment extends Fragment {
@@ -102,9 +105,13 @@ public class ScanFragment extends Fragment {
     private TextView tvExpiryStep;
     private Button btnExpirySkip;
     private TextInputEditText etName, etExpiry, etQuantity;
-    private TextInputLayout tilExpiry;
+    private TextInputLayout tilExpiry, tilName;
     private ChipGroup chipsStatus;
     private MaterialButtonToggleGroup toggleLocation;
+
+    private final ScanAiClient ai = new ScanAiClient();
+    /** 촬영·모드 변경마다 올려서, 늦게 도착한 AI 결과를 버린다 */
+    private int scanSeq = 0;
 
     private LocalDate expiry = LocalDate.now().plusDays(7);
     /** 기한을 포장지에서 읽었거나 직접 골랐으면, 품목을 바꿔도 기본 일수로 덮어쓰지 않는다 */
@@ -147,6 +154,7 @@ public class ScanFragment extends Fragment {
         etName = view.findViewById(R.id.et_name);
         etExpiry = view.findViewById(R.id.et_expiry);
         tilExpiry = view.findViewById(R.id.til_expiry);
+        tilName = view.findViewById(R.id.til_name);
         etQuantity = view.findViewById(R.id.et_quantity);
         chipsStatus = view.findViewById(R.id.chips_status);
         toggleLocation = view.findViewById(R.id.toggle_location);
@@ -236,6 +244,7 @@ public class ScanFragment extends Fragment {
     private void setMode(Mode newMode) {
         mode = newMode;
         expiryStep = ExpiryStep.DATE;
+        cancelAi();
         tvResult.setVisibility(View.GONE);
         chipsCandidates.setVisibility(View.GONE);
         scrollQuick.setVisibility(mode == Mode.FOOD ? View.VISIBLE : View.GONE);
@@ -384,24 +393,33 @@ public class ScanFragment extends Fragment {
 
     /** 후보를 칩으로 보여 주고 첫 번째를 바로 채운다. 칩을 누르면 그 후보로 바꾼다. notes 는 이름 뒤에 붙일 말(없으면 null). */
     private void showChoices(List<String> names, @Nullable List<String> notes, String emptyMessage) {
-        chipsCandidates.removeAllViews();
         if (names.isEmpty()) {
+            chipsCandidates.removeAllViews();
             chipsCandidates.setVisibility(View.GONE);
             toast(emptyMessage);
             return;
         }
+        fillChoices(names, notes, true);
+        toast("추정 결과예요. 맞는 품목을 골라 주세요");
+    }
+
+    /** 후보 칩만 다시 그린다. applyFirst 면 첫 후보로 식품명 등을 채운다. names 는 비어 있지 않아야 함. */
+    private void fillChoices(List<String> names, @Nullable List<String> notes, boolean applyFirst) {
+        chipsCandidates.removeAllViews();
         for (int i = 0; i < names.size(); i++) {
             String name = names.get(i);
+            String note = notes == null ? null : notes.get(i);
             Chip chip = new Chip(requireContext());
-            FoodIcons.chip(chip, name, notes == null ? name : name + " " + notes.get(i));
+            FoodIcons.chip(chip, name, note == null || note.isEmpty() ? name : name + " " + note);
             chip.setCheckable(true);
             chip.setOnClickListener(v -> applyFood(name));
             chipsCandidates.addView(chip);
         }
         chipsCandidates.setVisibility(View.VISIBLE);
-        ((Chip) chipsCandidates.getChildAt(0)).setChecked(true);
-        applyFood(names.get(0));
-        toast("추정 결과예요. 맞는 품목을 골라 주세요");
+        if (applyFirst) {
+            ((Chip) chipsCandidates.getChildAt(0)).setChecked(true);
+            applyFood(names.get(0));
+        }
     }
 
     /** 품목 이름으로 식품명·소비기한·보관 장소를 채운다. 기한을 이미 읽었으면 기한은 그대로 둔다. */
@@ -421,7 +439,80 @@ public class ScanFragment extends Fragment {
         Log.d(TAG, "가격표 OCR 원문:\n" + text.getText());   // 파서 보정용 샘플
         // 가격표는 긴 품명을 잘라 인쇄하기도 한다. 잘린 끝을 사전 낱말로 채운 후보를 같이 보여 준다
         List<String> names = FoodCatalog.withCompletions(PriceTagParser.names(toPieces(text)), MAX_NAME_CHOICES);
-        showChoices(names, null, "품명을 찾지 못했어요. 가격표를 가까이서 다시 찍어 주세요");
+        showNameChoices(text, names, ScanAiClient.Source.PRICE_TAG,
+                "품명을 찾지 못했어요. 가격표를 가까이서 다시 찍어 주세요");
+    }
+
+    // ---------------- AI 정리 (Groq) ----------------
+    /**
+     * 기계 파서 후보를 먼저 보여 주고, AI가 OCR 원문을 정리한 이름이 오면 맨 앞 후보로 바꿔 채운다.
+     * 그 사이 사용자가 식품명을 고쳤으면 칩만 바꾸고 입력은 그대로 둔다.
+     */
+    private void showNameChoices(Text text, List<String> names, ScanAiClient.Source source, String emptyMessage) {
+        String raw = text.getText();
+        if (!GroqChat.isAvailable() || raw.trim().isEmpty()) {
+            showChoices(names, null, emptyMessage);
+            return;
+        }
+        if (!names.isEmpty()) {
+            fillChoices(names, null, true);
+        } else {
+            chipsCandidates.removeAllViews();
+            chipsCandidates.setVisibility(View.GONE);
+        }
+        tilName.setHelperText("✨ AI가 인식한 글자를 정리하는 중…");
+        int seq = ++scanSeq;
+        String nameAtRequest = currentName();
+        ai.cleanProduct(raw, names, source, new ScanAiClient.Callback<ScanAiClient.Product>() {
+            @Override
+            public void onSuccess(ScanAiClient.Product p) {
+                if (isStale(seq)) return;
+                List<String> all = new ArrayList<>(), notes = new ArrayList<>();
+                all.add(p.name);
+                notes.add("✨AI");
+                for (String n : p.alternatives) addChoice(all, notes, n);
+                for (String n : names) addChoice(all, notes, n);
+                while (all.size() > MAX_NAME_CHOICES) {
+                    all.remove(all.size() - 1);
+                    notes.remove(notes.size() - 1);
+                }
+                boolean untouched = currentName().equals(nameAtRequest);
+                fillChoices(all, notes, untouched);
+                // 품목표에 없는 식품은 AI가 고른 보관 장소를 쓴다
+                if (untouched && p.location != null && FoodCatalog.find(p.name) == null) {
+                    toggleLocation.check(locationButton(p.location));
+                }
+                tilName.setHelperText("AI가 잡음·오타를 정리했어요 (추정) · 맞는지 확인해 주세요");
+            }
+
+            @Override
+            public void onError(String message) {
+                if (isStale(seq)) return;
+                tilName.setHelperText(null);
+                if (names.isEmpty()) toast(emptyMessage);
+                else toast("AI 정리 실패: " + message + " · 기본 인식 결과를 보여 드려요");
+            }
+        });
+    }
+
+    private static void addChoice(List<String> names, List<String> notes, String name) {
+        if (names.contains(name)) return;
+        names.add(name);
+        notes.add("");
+    }
+
+    /** 화면이 없어졌거나 그 뒤에 다시 찍었거나 모드를 바꿨으면 true */
+    private boolean isStale(int seq) {
+        return seq != scanSeq || !isAdded() || getView() == null;
+    }
+
+    private void cancelAi() {
+        scanSeq++;
+        if (tilName != null) tilName.setHelperText(null);
+    }
+
+    private String currentName() {
+        return etName.getText() == null ? "" : etName.getText().toString().trim();
     }
 
     /** ML Kit 결과를 줄 단위 조각(글자 + 위치)으로 바꾼다. */
@@ -472,11 +563,13 @@ public class ScanFragment extends Fragment {
     private void applyExpiryName(Text text) {
         Log.d(TAG, "식품명 OCR 원문:\n" + text.getText());   // 파서 보정용 샘플
         List<String> names = FoodCatalog.withCompletions(PriceTagParser.names(toPieces(text)), MAX_NAME_CHOICES);
-        showChoices(names, null, "이름을 찾지 못했어요. 다시 찍거나 직접 입력해 주세요");
+        showNameChoices(text, names, ScanAiClient.Source.PACKAGE,
+                "이름을 찾지 못했어요. 다시 찍거나 직접 입력해 주세요");
     }
 
     private void setExpiryStep(ExpiryStep step) {
         expiryStep = step;
+        cancelAi();
         chipsCandidates.removeAllViews();
         chipsCandidates.setVisibility(View.GONE);
         if (step == ExpiryStep.DATE) {
@@ -525,13 +618,41 @@ public class ScanFragment extends Fragment {
         if (!isAdded()) return;
         Log.d(TAG, "영수증 OCR 원문:\n" + text.getText());   // 파서 보정용 샘플
         ReceiptParser.Result result = ReceiptParser.parse(toPieces(text));
+        String raw = text.getText();
+        if (!GroqChat.isAvailable() || raw.trim().isEmpty()) {
+            showReceiptResult(result, false);
+            return;
+        }
+        // 구매일은 기계 파서 값을 쓰고, 품목만 AI가 정리한다
         String dateText = result.date == null ? "찾지 못함 (오늘로 등록)" : UiUtils.formatDate(result.date);
-        showResult("구매일 (추정): " + dateText + "\n품목 " + result.items.size() + "개 (추정)");
+        showResult("구매일 (추정): " + dateText + "\n✨ AI가 품목을 정리하는 중…");
+        int seq = ++scanSeq;
+        ai.cleanReceipt(raw, result.items, new ScanAiClient.Callback<List<ReceiptParser.Item>>() {
+            @Override
+            public void onSuccess(List<ReceiptParser.Item> items) {
+                if (isStale(seq)) return;
+                if (items.isEmpty()) showReceiptResult(result, false);   // AI가 못 찾으면 기계 결과
+                else showReceiptResult(new ReceiptParser.Result(items, result.date), true);
+            }
+
+            @Override
+            public void onError(String message) {
+                if (isStale(seq)) return;
+                if (!result.items.isEmpty()) toast("AI 정리 실패: " + message + " · 기본 인식 결과를 보여 드려요");
+                showReceiptResult(result, false);
+            }
+        });
+    }
+
+    private void showReceiptResult(ReceiptParser.Result result, boolean aiCleaned) {
+        String dateText = result.date == null ? "찾지 못함 (오늘로 등록)" : UiUtils.formatDate(result.date);
+        showResult("구매일 (추정): " + dateText + "\n품목 " + result.items.size() + "개 ("
+                + (aiCleaned ? "AI 정리·추정" : "추정") + ")");
         if (result.items.isEmpty()) {
             toast("품목을 찾지 못했어요. 영수증이 잘 보이게 다시 찍어 주세요");
             return;
         }
-        showReceiptDialog(result);
+        showReceiptDialog(result, aiCleaned);
     }
 
     /**
@@ -541,7 +662,7 @@ public class ScanFragment extends Fragment {
      * 품목마다 추정 기한을 보여 주고 눌러서 고치게 한다. 영수증에는 기한이 없으므로
      * 기한 표시 없는 농·수산물만 권장 일수를 그대로 쓰고, 포장 품목·모르는 품목은 포장지 기한 확인을 요청한다.
      */
-    private void showReceiptDialog(ReceiptParser.Result result) {
+    private void showReceiptDialog(ReceiptParser.Result result, boolean aiCleaned) {
         List<ReceiptParser.Item> items = result.items;
         LocalDate bought = result.date != null ? result.date : LocalDate.now();
         Context ctx = requireContext();
@@ -560,7 +681,7 @@ public class ScanFragment extends Fragment {
         scroll.addView(list);
 
         new MaterialAlertDialogBuilder(ctx)
-                .setTitle("영수증에서 찾은 품목 (추정)")
+                .setTitle(aiCleaned ? "영수증에서 찾은 품목 (AI 정리·추정)" : "영수증에서 찾은 품목 (추정)")
                 .setView(scroll)
                 .setNegativeButton("취소", null)
                 .setPositiveButton("등록", (d, w) -> {
@@ -726,6 +847,7 @@ public class ScanFragment extends Fragment {
 
         addFood(name, quantity, LocalDate.now(), expiry, locationText());
         expiryFixed = false;
+        cancelAi();
         if (mode == Mode.EXPIRY) setExpiryStep(ExpiryStep.DATE);
         toast("냉장고에 등록했어요");
         ((MainActivity) requireActivity()).switchTab(R.id.nav_home);
