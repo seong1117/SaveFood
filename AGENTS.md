@@ -39,6 +39,7 @@ app/src/main/java/com/savefood/app/
 ├─ auth/                   LoginActivity(로그인·회원가입·비밀번호 재설정·게스트), AuthHelper
 ├─ model/                  FoodItem, Leftover, Recipe
 ├─ data/FoodRepository     더미 저장소(싱글톤). 시그니처 유지한 채 Firestore로 교체할 곳
+├─ data/GroqChat           Groq API 공통 호출(레시피 AI·스캔 AI가 같이 씀, 키는 local.properties GROQ_API_KEY)
 ├─ ui/home/                HomeFragment, FoodAdapter, LeftoverAdapter,
 │                          FoodMenuBottomSheet, LeftoverBottomSheet
 ├─ ui/scan/                ScanFragment(모드: 식재료·가격표·영수증·소비기한 + 등록 폼, 소비기한은 ①날짜 ②식품명 두 번 촬영),
@@ -47,7 +48,7 @@ app/src/main/java/com/savefood/app/
 │                          FoodClassifier(식재료 사진 분류, assets/food_model.tflite + food_labels.txt),
 │                          PriceTagParser(진열대 가격표 OCR → 큰 글자 품명 후보, 나뉜 줄 잇기·잡음 기호 제거), OcrPiece(OCR 줄 조각),
 │                          ExpiryDateParser(포장지·라벨 OCR → 소비기한 후보, 여러 날짜 표기를 YYYY-MM-DD로, 단위 테스트 있음),
-│                          ReceiptParser(영수증 OCR → 품명·수량·구매일, 단위 테스트 있음), FoodCatalog(대표 식재료 사전: 이름 낱말 → 아이콘·보관 장소·기본 일수, 잘린 품명 채우기, 단위 테스트 있음)
+│                          ReceiptParser(영수증 OCR → 품명·수량·구매일, 단위 테스트 있음), ScanAiClient(OCR 원문 → Groq AI로 잡음 제거·오타 수정, 가격표·포장지 이름·영수증 품목, 키 없거나 실패하면 기계 파서 결과 사용, 단위 테스트 있음), FoodCatalog(대표 식재료 사전: 이름 낱말 → 아이콘·보관 장소·기본 일수, 잘린 품명 채우기, 단위 테스트 있음)
 ├─ ui/recipe/              RecipeFragment, RecipeAdapter, RecipeDetailActivity
 ├─ ui/settings/            SettingsFragment(계정 표시, 로그아웃)
 └─ util/UiUtils, FoodIcons(이름으로 식재료 아이콘 표시, 두부는 그림 ic_food_tofu)
