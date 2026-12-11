@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "611073724280",
+    "project_id": "savefood-d76de",
+    "storage_bucket": "savefood-d76de.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:611073724280:android:9f11138b6853cf0dd3428d",
+        "android_client_info": {
+          "package_name": "com.savefood.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDlCr7xYh9Ciy3PrAOrg1NeY2Ijx2grSbA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
