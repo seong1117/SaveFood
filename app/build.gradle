@@ -15,7 +15,7 @@ android {
         applicationId "com.savefood.app"
         minSdk 26
         targetSdk 34
-        versionCode 3
+        versionCode 4
         versionName "1.0.0"
 
         // 레시피 AI 채우기(Groq). 키가 없으면 AI 버튼이 숨겨짐
